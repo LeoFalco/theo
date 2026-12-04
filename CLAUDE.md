@@ -67,4 +67,4 @@ The CLI runs on Linux, macOS and Windows, and CI exercises all three. Keep it th
 
 ## External Dependencies
 
-The tool requires `gh` (GitHub CLI) authenticated via `gh auth login` and Git to be available in PATH. The Flux integration uses a hardcoded JWT token in `flux-client.js`. Commands that touch Azure DevOps repositories additionally require the Azure CLI (`az`) with the `azure-devops` extension, authenticated via `az login`.
+The tool requires `gh` (GitHub CLI) authenticated via `gh auth login` and Git to be available in PATH. The Flux integration reads its JWT token from `FLUX_TOKEN` in `.env`. Commands that touch Azure DevOps repositories additionally require the Azure CLI (`az`) with the `azure-devops` extension, authenticated via `az login`.

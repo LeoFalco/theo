@@ -24,6 +24,10 @@ class DeleteCommand {
 
     const defaultBranch = await resolveDefaultBranch()
 
+    if (branchOrTagName === defaultBranch) {
+      throw new Error(`Refusing to delete the default branch ${defaultBranch}`)
+    }
+
     await $(`git checkout ${defaultBranch}`)
 
     const [hasLocalBranch, hasTag, hasRemoteBranch, hasRemoteTag] = await Promise.all([
@@ -112,7 +116,7 @@ class DeleteCommand {
   }
 
   async remoteTagExists (branchOrTagName) {
-    const result = await $(`git rev-parse --verify refs/tags/origin/${branchOrTagName}`, { reject: false, returnProperty: 'exitCode' })
+    const result = await $(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${branchOrTagName}`], { reject: false, returnProperty: 'exitCode' })
     return isZero(result)
   }
 }

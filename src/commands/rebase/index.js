@@ -56,7 +56,7 @@ class RebaseCommand {
 
     if (options.push && !isCurrentBranchAlreadyMerged && currentBranchName !== baseBranch) {
       const authorEmail = await $('git config user.email')
-      const branchAuthorEmail = await $(`git log -1 --pretty=format:"%ae" ${currentBranchName}`)
+      const branchAuthorEmail = await $(`git log -1 --pretty=format:%ae ${currentBranchName}`)
 
       if (authorEmail !== branchAuthorEmail) {
         if (options.force) {

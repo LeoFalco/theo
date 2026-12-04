@@ -22,7 +22,7 @@ class PreviewCommand {
     // delete local homolog branch
     await $('git branch -D homolog', { reject: false })
 
-    const homologBranchExistsOnRemote = await $('git ls-remote --heads origin homolog', { returnProperty: 'exitCode', reject: false }).then(result => result === 0)
+    const homologBranchExistsOnRemote = await $('git ls-remote --exit-code --heads origin homolog', { returnProperty: 'exitCode', reject: false }).then(result => result === 0)
 
     if (homologBranchExistsOnRemote) {
       await $('git fetch origin homolog:homolog')
@@ -35,7 +35,7 @@ class PreviewCommand {
     await $(`git rebase ${defaultBranch}`)
 
     // get all commit hashes between default branch and initial branch
-    const commitHashes = await $(`git log ${defaultBranch}..${initialBranch} --format=%H`).then(result => result.trim().split('\n'))
+    const commitHashes = await $(`git log --reverse ${defaultBranch}..${initialBranch} --format=%H`).then(result => result.trim().split('\n').filter(Boolean))
 
     for (const commitHash of commitHashes) {
       // cherry-pick commit

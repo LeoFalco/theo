@@ -58,3 +58,7 @@ test('countUnmergedCommits keeps a branch with commits after the squash merge', 
   git('checkout', 'main')
   assert.equal(await countUnmergedCommits('feat', 'main'), 3)
 })
+
+test('countUnmergedCommits returns null when git fails, never 0', async () => {
+  assert.equal(await countUnmergedCommits('missing', 'main'), null)
+})

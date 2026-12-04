@@ -96,11 +96,6 @@ export function isChecksPassed (pull) {
   return Object.values(checksByName).every((checks) => checks.length > 0)
 }
 
-export const red = (param) => {
-  const [key, value] = Object.entries(param)[0]
-  return value ? chalk.green('✅ ' + key) : chalk.red('❌ ' + key)
-}
-
 export const coloredBoolean = (param) => {
   const [key, value] = Object.entries(param)[0]
   return value ? chalk.green('✅ ' + key) : chalk.red('❌ ' + key)

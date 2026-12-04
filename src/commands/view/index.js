@@ -1,6 +1,7 @@
 import { $ } from '../../core/exec.js'
 import open from 'open'
 import { info, warn } from '../../core/patch-console-log.js'
+import { getRemoteInfo } from '../pr/remote.js'
 
 class PreviewCommand {
   install ({ program }) {
@@ -13,8 +14,12 @@ class PreviewCommand {
 
   async action (options) {
     const currentCommitSha = await $('git rev-parse HEAD')
-    const origin = await $('git remote get-url origin')
-    const [, owner, repo] = origin.match(/github\.com\/([^/]+)\/([^/]+)\.git/)
+    const remoteInfo = await getRemoteInfo()
+    if (remoteInfo?.provider !== 'github') {
+      warn('origin is not a GitHub repository')
+      return
+    }
+    const { owner, repository: repo } = remoteInfo
 
     const url = await this.fetchDeployInfo({ currentCommitSha, owner, repo })
 
