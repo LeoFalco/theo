@@ -1,10 +1,9 @@
 // @ts-check
 
-import { red } from '../utils/utils.js'
 import { getOctokit } from './octokit.js'
 import chalk from 'chalk'
 
-const { yellow } = chalk
+const { red, yellow } = chalk
 
 const GET_PULL_REQUESTS = `#graphql
       query listPullRequests($organization: String!, $repository: String!, $number: Int!) {

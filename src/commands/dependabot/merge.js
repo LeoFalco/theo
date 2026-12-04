@@ -60,19 +60,18 @@ function parseVersionBumpFromMetadata (text) {
   return 'unknown'
 }
 
-function parseVersionBump (title, commitMessage) {
+// Os metadados vêm primeiro: num PR agrupado eles listam todos os updates, o texto só o primeiro.
+export function parseVersionBump (title, commitMessage) {
+  const fromMetadata = parseVersionBumpFromMetadata(commitMessage || '')
+  if (fromMetadata !== 'unknown') return fromMetadata
   const bump = parseVersionBumpFromText(title)
   if (bump !== 'unknown') return bump
-  if (commitMessage) {
-    const fromText = parseVersionBumpFromText(commitMessage)
-    if (fromText !== 'unknown') return fromText
-    return parseVersionBumpFromMetadata(commitMessage)
-  }
-  return 'unknown'
+  return commitMessage ? parseVersionBumpFromText(commitMessage) : 'unknown'
 }
 
-function isGitHubAction (title) {
-  return /^bump\s+\S+\/\S+/i.test(title) || title.includes('actions/')
+// "Bump @scope/pkg" também tem barra: só o prefixo actions/ identifica uma action
+export function isGitHubAction (title) {
+  return title.includes('actions/')
 }
 
 function isDevelopmentDep (title) {

@@ -23,7 +23,6 @@ class PreviewCommand {
     } else {
       info(`Watching run ${name}`)
       await $(`gh run watch ${databaseId} -i 1 --exit-status`, { stdio: 'inherit' })
-      await $('notify-send Run finished')
     }
   }
 

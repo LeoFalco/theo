@@ -83,6 +83,10 @@ class RepoCleanCommand {
     const plan = { rebase: [], delete: [] }
     for (const [index, branch] of candidates.entries()) {
       const commits = unmergedCounts[index]
+      if (commits === null) {
+        warn(`${branch.name}: não foi possível comparar com ${baseBranch} — branch mantida como estava`)
+        continue
+      }
       if (commits === 0) {
         plan.delete.push(branch.name)
         continue
@@ -431,15 +435,15 @@ async function listLocalBranches () {
  * como um commit único, criado com `git commit-tree` (objeto solto, nenhuma ref muda).
  * @param {string} branch
  * @param {string} baseBranch
- * @returns {Promise<number>}
+ * @returns {Promise<number | null>} null quando o git falha: quem chama nunca deve tratar isso como mergeada
  */
 export async function countUnmergedCommits (branch, baseBranch) {
-  const output = await $(`git cherry ${baseBranch} ${branch}`, { disableLog: true, loading: false, reject: false })
-  if (typeof output !== 'string') return 0
-  const unmerged = output.split('\n').filter((line) => line.startsWith('+')).length
+  const quiet = { disableLog: true, loading: false, reject: false, returnProperty: /** @type {const} */ ('all') }
+  const cherry = await $(['git', 'cherry', baseBranch, branch], quiet)
+  if (!cherry.success) return null
+  const unmerged = cherry.stdout.split('\n').filter((line) => line.startsWith('+')).length
   if (unmerged <= 1) return unmerged
 
-  const quiet = { disableLog: true, loading: false, reject: false, returnProperty: /** @type {const} */ ('all') }
   const mergeBase = await $(['git', 'merge-base', baseBranch, branch], quiet)
   if (!mergeBase.success) return unmerged
   // Identidade fixa: o commit é descartável e o git recusa criar um sem user.name/user.email.

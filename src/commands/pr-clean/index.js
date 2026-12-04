@@ -58,6 +58,12 @@ class PrCleanCommand {
 
     for (const { branch } of mergedBranches) {
       if (localBranches.includes(branch)) {
+        // a branch local pode ter commits feitos depois do merge que ainda não foram para o remote
+        const [localSha, remoteSha] = await Promise.all([branch, `origin/${branch}`].map(ref => $(['git', 'rev-parse', ref], { loading: false, disableLog: true, reject: false })))
+        if (localSha !== remoteSha) {
+          warn(`Keeping local branch ${branch}: it differs from origin/${branch}`)
+          continue
+        }
         info(`Deleting local branch ${branch}`)
         await $(`git branch -D ${branch}`).catch(e => warn(`Failed to delete local branch ${branch}: ${e.message}`))
       }
