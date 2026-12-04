@@ -442,7 +442,8 @@ export async function countUnmergedCommits (branch, baseBranch) {
   const quiet = { disableLog: true, loading: false, reject: false, returnProperty: /** @type {const} */ ('all') }
   const mergeBase = await $(['git', 'merge-base', baseBranch, branch], quiet)
   if (!mergeBase.success) return unmerged
-  const squashed = await $(['git', 'commit-tree', `${branch}^{tree}`, '-p', mergeBase.stdout.trim(), '-m', 'squash'], quiet)
+  // Identidade fixa: o commit é descartável e o git recusa criar um sem user.name/user.email.
+  const squashed = await $(['git', '-c', 'user.name=theo', '-c', 'user.email=theo@localhost', 'commit-tree', `${branch}^{tree}`, '-p', mergeBase.stdout.trim(), '-m', 'squash'], quiet)
   if (!squashed.success) return unmerged
   const squashedCherry = await $(['git', 'cherry', baseBranch, squashed.stdout.trim()], quiet)
   return squashedCherry.success && squashedCherry.stdout.trim().startsWith('-') ? 0 : unmerged
