@@ -180,13 +180,12 @@ class RepoCleanCommand {
       warn(`Branches puladas por conflito ou checkout falho (resolva na mão): ${conflicted.join(', ')}`)
     }
 
-    const mergedOnRemoteBranches = await $(`git branch -r --merged origin/${baseBranch}`)
+    // `git branch -r --merged` não enxerga squash merge: o commit da branch nunca entra na base.
+    const remoteCandidates = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'], { disableLog: true, loading: false })
       .then((output) => output.split('\n'))
-      .then((branches) => branches.map((branch) => branch.trim()))
-      .then((branches) => branches.filter((branch) => branch !== ''))
-      .then((branches) => branches.map((branch) => branch.replace('origin/', '')))
-      .then((branches) => branches.filter((branch) => branch.startsWith('HEAD') === false))
-      .then((branches) => branches.filter((branch) => !protectedBranches.has(branch)))
+      .then((branches) => branches.filter((branch) => branch !== '' && branch !== 'HEAD' && !protectedBranches.has(branch)))
+    const remoteUnmergedCounts = await mapWithConcurrency(remoteCandidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(`origin/${branch}`, `origin/${baseBranch}`))
+    const mergedOnRemoteBranches = remoteCandidates.filter((_, index) => remoteUnmergedCounts[index] === 0)
 
     if (mergedOnRemoteBranches.length === 0) {
       info('Nenhuma branch remota para deletar')
@@ -427,15 +426,26 @@ async function listLocalBranches () {
 /**
  * Conta os commits de `branch` cujo patch ainda não está em `baseBranch`.
  * Usa `git cherry`, que compara por patch-id — então commits que entraram via squash merge
- * são corretamente reconhecidos como já mergeados.
+ * são corretamente reconhecidos como já mergeados. Um squash de vários commits vira um patch
+ * só, que não bate com nenhum commit isolado: por isso a branch inteira também é comparada
+ * como um commit único, criado com `git commit-tree` (objeto solto, nenhuma ref muda).
  * @param {string} branch
  * @param {string} baseBranch
  * @returns {Promise<number>}
  */
-async function countUnmergedCommits (branch, baseBranch) {
+export async function countUnmergedCommits (branch, baseBranch) {
   const output = await $(`git cherry ${baseBranch} ${branch}`, { disableLog: true, loading: false, reject: false })
   if (typeof output !== 'string') return 0
-  return output.split('\n').filter((line) => line.startsWith('+')).length
+  const unmerged = output.split('\n').filter((line) => line.startsWith('+')).length
+  if (unmerged <= 1) return unmerged
+
+  const quiet = { disableLog: true, loading: false, reject: false, returnProperty: /** @type {const} */ ('all') }
+  const mergeBase = await $(['git', 'merge-base', baseBranch, branch], quiet)
+  if (!mergeBase.success) return unmerged
+  const squashed = await $(['git', 'commit-tree', `${branch}^{tree}`, '-p', mergeBase.stdout.trim(), '-m', 'squash'], quiet)
+  if (!squashed.success) return unmerged
+  const squashedCherry = await $(['git', 'cherry', baseBranch, squashed.stdout.trim()], quiet)
+  return squashedCherry.success && squashedCherry.stdout.trim().startsWith('-') ? 0 : unmerged
 }
 
 export default new RepoCleanCommand()
