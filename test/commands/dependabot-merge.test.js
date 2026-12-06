@@ -1,6 +1,6 @@
 import { test } from 'bun:test'
 import assert from 'node:assert'
-import { getCiStatus, isGitHubAction, parseVersionBump } from '../../src/commands/dependabot/merge.js'
+import { getCiStatus, isGitHubAction, isManifestFile, parseVersionBump } from '../../src/commands/dependabot/merge.js'
 
 const pr = (contexts) => ({ lastCommit: { nodes: [{ commit: { statusCheckRollup: contexts && { contexts: { nodes: contexts } } } }] } })
 const run = (conclusion, extra) => ({ __typename: 'CheckRun', name: 'build', conclusion, title: null, summary: null, ...extra })
@@ -53,4 +53,16 @@ test('parseVersionBump sem metadados lê o título', () => {
 test('isGitHubAction não confunde pacote npm com escopo com action', () => {
   assert.strictEqual(isGitHubAction('Bump actions/checkout from 4 to 5'), true)
   assert.strictEqual(isGitHubAction('Bump @aws-sdk/client-ec2 from 3.1 to 3.2'), false)
+})
+
+test('parseVersionBump trata versão em data como minor, mesmo com metadado semver-major', () => {
+  const message = 'updated-dependencies:\n- dependency-name: certifi\n  update-type: version-update:semver-major'
+  assert.strictEqual(parseVersionBump('chore(deps): bump certifi from 2025.1.31 to 2026.10.18 in /server', message), 'minor')
+  assert.strictEqual(parseVersionBump('Bump starlette from 0.46.1 to 1.3.1', ''), 'major')
+})
+
+test('isManifestFile reconhece os arquivos de projeto Python com uv', () => {
+  assert.strictEqual(isManifestFile('whatsapp-mcp-server/uv.lock'), true)
+  assert.strictEqual(isManifestFile('whatsapp-mcp-server/pyproject.toml'), true)
+  assert.strictEqual(isManifestFile('src/index.js'), false)
 })

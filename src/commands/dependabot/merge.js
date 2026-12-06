@@ -12,6 +12,7 @@ const MANIFEST_PATTERNS = [
   'go.sum',
   'package.json',
   'package-lock.json',
+  'npm-shrinkwrap.json',
   'bun.lock',
   'yarn.lock',
   'pnpm-lock.yaml',
@@ -19,7 +20,12 @@ const MANIFEST_PATTERNS = [
   'Gemfile.lock',
   'requirements.txt',
   'poetry.lock',
+  'Pipfile',
   'Pipfile.lock',
+  'pyproject.toml',
+  'uv.lock',
+  'setup.py',
+  'setup.cfg',
   'composer.json',
   'composer.lock',
   'Cargo.toml',
@@ -28,7 +34,7 @@ const MANIFEST_PATTERNS = [
   'pom.xml'
 ]
 
-function isManifestFile (filename) {
+export function isManifestFile (filename) {
   const base = filename.split('/').pop()
   if (MANIFEST_PATTERNS.includes(base)) return true
   if (filename.startsWith('.github/workflows/')) return true
@@ -60,8 +66,17 @@ function parseVersionBumpFromMetadata (text) {
   return 'unknown'
 }
 
+// Ano de quatro dígitos nos dois lados do "from X to Y".
+function isCalVerBump (text) {
+  const match = (text || '').match(/from\s+v?(\d{4})\.\d+(?:\.\d+)?\s+to\s+v?(\d{4})\.\d+/i)
+  if (!match) return false
+  return [match[1], match[2]].every(ano => Number(ano) >= 1990 && Number(ano) <= 2100)
+}
+
 // Os metadados vêm primeiro: num PR agrupado eles listam todos os updates, o texto só o primeiro.
 export function parseVersionBump (title, commitMessage) {
+  // Versão em data (certifi 2025.1.31 para 2026.10.18): trocar o ano não é quebra, mesmo com o Dependabot dizendo semver-major.
+  if (isCalVerBump(title)) return 'minor'
   const fromMetadata = parseVersionBumpFromMetadata(commitMessage || '')
   if (fromMetadata !== 'unknown') return fromMetadata
   const bump = parseVersionBumpFromText(title)
