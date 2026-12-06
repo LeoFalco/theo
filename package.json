@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-ec2": "3.1183.0",
-    "@aws-sdk/credential-providers": "3.1178.0",
+    "@aws-sdk/credential-providers": "3.1184.0",
     "axios": "1.21.1",
     "chalk": "6.0.1",
     "chalk-table": "1.0.2",
