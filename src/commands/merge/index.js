@@ -5,6 +5,7 @@ import { githubFacade } from '../../core/githubFacade.js'
 import { fluxClient, STAGES } from '../../services/flux/flux-client.js'
 import { coloredBoolean, coloredPending, isApproved, isChecksPassed, isChecksInProgress, isMergeable, isReady, isRejected, padEnd } from '../../utils/utils.js'
 import chalk from 'chalk'
+import inquirer from 'inquirer'
 import { promptConfirm } from '../../utils/prompt.js'
 import { sleep } from '../../utils/sleep.js'
 import ora from 'ora'
@@ -79,10 +80,7 @@ class PrMergeCommand {
     console.log()
     console.log(blue(`Found ${bold(cards.length)} cards with ${bold(totalPrs)} pull requests`))
 
-    const confirmed = await Promise.race([
-      promptConfirm(options),
-      sleep(5000)
-    ])
+    const confirmed = await confirmFluxMerge(options)
 
     if (confirmed) {
       console.log()
@@ -281,6 +279,30 @@ async function merge ({ admin }) {
   return 'failed'
 }
 
+/**
+ * @param {{ confirm?: boolean; refresh?: boolean; }} options
+ * @returns {Promise<boolean>}
+ */
+async function confirmFluxMerge (options) {
+  if (options.confirm || !options.refresh) return promptConfirm(options)
+
+  const prompt = inquirer.prompt({
+    type: 'confirm',
+    name: 'confirm',
+    message: 'Você tem certeza que deseja prosseguir?',
+    default: true
+  })
+  const timer = setTimeout(() => prompt.ui.close(), 5000)
+
+  return prompt
+    .then((answer) => answer.confirm, (error) => {
+      // closing the prompt rejects it with AbortPromptError: the refresh timer won, not a failure
+      if (error.name !== 'AbortPromptError') throw error
+      return false
+    })
+    .finally(() => clearTimeout(timer))
+}
+
 const githubPrUrlRegex = /https:\/\/github\.com\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<number>\d+)/gmi
 
 // @ts-ignore
@@ -326,12 +348,6 @@ async function extractPrData (card, cardIndex, cardTotal) {
     const checksInProgress = !checks && isChecksInProgress(pull)
     const ready = isReady(pull)
     const publish = approved && notRejected && mergeable && checks && ready
-    const ahead = await githubFacade.isAheadOfBase({
-      baseRef: pull.baseRefName,
-      headRef: pull.headRefName,
-      owner: pr.owner,
-      repo: pr.repo
-    })
 
     Object.assign(pr, {
       $pull: pull,
@@ -342,7 +358,6 @@ async function extractPrData (card, cardIndex, cardTotal) {
         checks,
         checksInProgress,
         ready,
-        ahead,
         publish
       }
     })
@@ -433,6 +448,7 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
 
       console.log(green('    Merged'))
       counters.merged++
+      pullRequest.$pull.state = 'MERGED'
 
       const job = await githubFacade.listWorkflowJobs({
         owner: pullRequest.owner,
@@ -442,6 +458,9 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
       await fluxClient.createCardComment({
         cardId: card.id,
         content: `Pull request ${pullRequest.url} merged successfully. ${job?.html_url}`
+      }).catch((error) => {
+        // the PR is already merged: a lost comment must not stop the next PRs nor the card move
+        console.log(yellow(`    Comment not added to card "${card.name}": ${error.message}`))
       })
     } else if (state === 'MERGED') {
       counters.merged++
@@ -481,14 +500,7 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
 async function moveCardToMergedStage (card) {
   console.log(dim('  Moving card to MERGED stage...'))
 
-  const allPullRequests = await Promise.all(card.pullRequests.map(async (pr) => {
-    if (pr.$pull) return pr.$pull
-    return githubFacade.getPullRequest({
-      organization: pr.owner,
-      repo: pr.repo,
-      number: pr.number
-    })
-  }))
+  const allPullRequests = card.pullRequests.map(pr => pr.$pull)
 
   const coloredStates = allPullRequests.map(pr => {
     if (pr.state === 'MERGED') return green(pr.state)
@@ -541,10 +553,13 @@ async function waitForMergeCompletion ({ currentBranch }) {
     // @ts-ignore
     const statusCheckRollup = (prData.statusCheckRollup || [])
       .map((item) => ({
-        name: item.name,
-        status: item.status.toLowerCase(),
-        conclusion: item.conclusion.toLowerCase(),
-        detailsUrl: item.detailsUrl
+        // commit statuses (external CI) carry context/state/targetUrl instead of the check run fields
+        name: item.name || item.context,
+        status: (item.status || item.state || '').toLowerCase(),
+        conclusion: (item.conclusion || '').toLowerCase(),
+        detailsUrl: item.detailsUrl || item.targetUrl,
+        // read here because status and conclusion are padded for display below
+        failed: String(item.conclusion).toLowerCase() === 'failure' || ['failure', 'error'].includes(String(item.state).toLowerCase())
       }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -568,7 +583,7 @@ async function waitForMergeCompletion ({ currentBranch }) {
 
     loading.text = text.join('\n')
 
-    const someCheckFailed = statusCheckRollup.some((/** @type {{ conclusion: string; }} */ item) => item.conclusion === 'failure')
+    const someCheckFailed = statusCheckRollup.some((/** @type {{ failed: boolean; }} */ item) => item.failed)
     if (someCheckFailed) {
       console.log(text.join('\n'))
       loading.stopAndPersist({
