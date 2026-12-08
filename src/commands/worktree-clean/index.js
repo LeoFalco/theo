@@ -3,7 +3,7 @@
 import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
 import { info, warn } from '../../core/patch-console-log.js'
-import { extractLockPid, isProcessAlive, listWorkTrees } from '../../core/worktrees.js'
+import { extractLockPid, findCurrentWorkTree, isProcessAlive, listWorkTrees } from '../../core/worktrees.js'
 
 class WorktreeCleanCommand {
   /**
@@ -27,7 +27,12 @@ class WorktreeCleanCommand {
     const workTrees = await listWorkTrees()
     // A worktree principal não pode ser removida com `git worktree remove`, e a worktree
     // onde o comando está rodando também não — o git recusa remover o diretório atual.
-    const removable = workTrees.filter((w) => !w.isMain && w.path !== process.cwd())
+    const current = await findCurrentWorkTree(workTrees)
+    if (!current) {
+      warn('Não foi possível identificar a worktree atual — nenhuma worktree foi removida.')
+      return
+    }
+    const removable = workTrees.filter((w) => !w.isMain && w !== current)
 
     if (removable.length === 0) {
       info('Nenhuma worktree para remover.')
@@ -112,9 +117,8 @@ class WorktreeCleanCommand {
 
     await $('git worktree prune')
 
-    const currentWorkTree = workTrees.find((w) => !w.isMain && w.path === process.cwd())
-    if (currentWorkTree) {
-      warn(`O diretório atual (${currentWorkTree.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`)
+    if (!current.isMain) {
+      warn(`O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`)
     }
 
     if (failed.length > 0) {
