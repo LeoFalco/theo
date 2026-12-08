@@ -1,11 +1,10 @@
 // @ts-check
 
 import { differenceInBusinessDays } from 'date-fns/differenceInBusinessDays'
-import { format } from 'date-fns/format'
 import { parseISO } from 'date-fns/parseISO'
-import { toZonedTime } from 'date-fns-tz/toZonedTime'
 import { runAzureCommand } from '../commands/pr/azure.js'
 import { buildAzurePullRequestUrl } from '../commands/pr/remote.js'
+import { saoPauloDateTime } from '../utils/date.js'
 import { authorLabel, isMemberOfTeam, toLowercaseSet } from '../utils/utils.js'
 
 // projecting the fields we use stops the azure cli from dropping every accented character of
@@ -65,7 +64,7 @@ export async function fetchAzureMergedPRs (remoteInfo, from, to, members = []) {
  * @returns {boolean}
  */
 function isMergedInRange (pullRequest, from, to) {
-  const closedDate = String(pullRequest.closedDate || '').split('T').shift()
+  const closedDate = formatZoned(pullRequest.closedDate)?.slice(0, 10)
   return Boolean(closedDate && closedDate >= from && closedDate <= to)
 }
 
@@ -109,5 +108,5 @@ function formatZoned (value) {
 
   if (Number.isNaN(date.getTime())) return null
 
-  return format(toZonedTime(date, 'America/Sao_Paulo'), 'yyyy-MM-dd HH:mm')
+  return saoPauloDateTime(date)
 }

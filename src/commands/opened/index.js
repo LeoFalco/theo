@@ -1,17 +1,17 @@
 // @ts-check
 
-import axios from 'axios'
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 import { format } from 'date-fns/format'
 import { ptBR } from 'date-fns/locale/pt-BR'
-import { chain, map, mean } from 'lodash-es'
 import ora from 'ora'
+import { requireGoogleChatWebhookUrl } from '../../core/env.js'
 import { githubFacade } from '../../core/githubFacade.js'
 import { fetchAzureOpenedPRs } from '../../modules/opened-data-azure.js'
 import { fetchOpenedPRs } from '../../modules/opened-data.js'
 import { runAzureCommand } from '../pr/azure.js'
 import { getRemoteInfo } from '../pr/remote.js'
+import { chatTitle, sendToGoogleChat } from '../../utils/google-chat.js'
 import { promptTeam } from '../../utils/prompt.js'
 import { authorLabel } from '../../utils/utils.js'
 
@@ -36,6 +36,8 @@ class PrOpenedCommand {
    * @param {boolean | undefined} options.team
    */
   async action (options) {
+    if (options.chat) requireGoogleChatWebhookUrl()
+
     const remoteInfo = await getRemoteInfo()
 
     if (remoteInfo?.provider === 'azure') {
@@ -50,7 +52,7 @@ class PrOpenedCommand {
     const currentUser = await githubFacade.getCurrentUser()
       .then((user) => user.data.login)
 
-    this.render({ pulls, memberStats, team, options, currentUser, isAzure: false })
+    await this.render({ pulls, memberStats, team, options, currentUser, isAzure: false })
   }
 
   /**
@@ -93,10 +95,11 @@ class PrOpenedCommand {
    * @param {boolean} params.isAzure
    */
   async render ({ pulls, memberStats, team, options, currentUser, isAzure }) {
-    const pullsSortedByAuthorAndAge = chain(pulls)
-      .sortBy((pull) => -pull.age)
-      .sortBy((pull) => pull.author?.login)
-      .value()
+    const pullsSortedByAuthorAndAge = pulls.toSorted((a, b) => {
+      const left = String(a.author?.login)
+      const right = String(b.author?.login)
+      return Number(left > right) - Number(left < right) || b.age - a.age
+    })
 
     console.log('')
     console.log('PRs abertos')
@@ -149,7 +152,7 @@ class PrOpenedCommand {
 
     console.log('')
     console.log('Quantidade de prs abertos: ', pulls.length.toFixed(0))
-    console.log('Idade média: ' + (pulls.length > 0 ? mean(map(pulls, (pull) => pull.age)).toFixed(0) : 0) + ' dias corridos')
+    console.log('Idade média: ' + averageAge(pulls) + ' dias corridos')
     console.log('Cada autor tem a responsabilidade zelar pelo seu pr até que ele seja publicado')
     console.log('Oque fazer em cada caso:')
     console.log(
@@ -167,7 +170,7 @@ class PrOpenedCommand {
     )
 
     if (options.chat) {
-      await sendToGoogleChat(pullsSortedByAuthorAndAge, memberStats, team, isAzure)
+      await sendOpenedToGoogleChat(pullsSortedByAuthorAndAge, memberStats, team, isAzure)
     }
   }
 }
@@ -224,34 +227,31 @@ async function fetchAzureCurrentUser () {
   return String(account || '')
 }
 
-const GOOGLE_CHAT_WEBHOOK_URL = process.env.GOOGLE_CHAT_WEBHOOK_URL
+/**
+ * @param {Array<Record<string, any>>} pulls
+ */
+function averageAge (pulls) {
+  if (pulls.length === 0) return 0
+  return (pulls.reduce((sum, pull) => sum + pull.age, 0) / pulls.length).toFixed(0)
+}
 
-async function sendToGoogleChat (pulls, memberStats, team, isAzure) {
+async function sendOpenedToGoogleChat (pulls, memberStats, team, isAzure) {
   const today = format(new Date(), 'dd/MM/yyyy (EEEE)', { locale: ptBR })
 
   if (pulls.length === 0) {
-    const text = `*PRs abertos - ${team} - ${today}*\n\nNenhum PR aberto no momento. Tudo limpo!`
-    await axios.post(GOOGLE_CHAT_WEBHOOK_URL, { text }, {
-      headers: { 'Content-Type': 'application/json; charset=UTF-8' }
-    })
-    console.log('')
-    console.log('Mensagem enviada para o Google Chat!')
+    await sendToGoogleChat(`*PRs abertos - ${team} - ${today}*\n\nNenhum PR aberto no momento. Tudo limpo!`)
     return
   }
 
   const lines = [`*PRs abertos - ${team} - ${today}*`]
 
-  const grouped = chain(pulls)
-    .groupBy((pull) => pull.author?.login)
-    .value()
+  const grouped = Object.groupBy(pulls, (pull) => pull.author?.login)
 
   for (const [author, authorPulls] of Object.entries(grouped)) {
     lines.push('')
     const authorName = authorPulls[0].author?.name
     lines.push(authorName ? `*${authorName}* (${author})` : `*${author}*`)
     for (const pull of authorPulls) {
-      const cleanTitle = pull.title.replace(/<>/g, '-').replace(/\p{Emoji_Presentation}/gu, '').replace(/\s+/g, ' ').trim()
-      const safeTitle = cleanTitle.length > 70 ? cleanTitle.substring(0, 70) + '...' : cleanTitle
       const status = [
         `${pull.mergeable ? '🟢' : '🔴'} Conflitos`,
         `${pull.checks ? '🟢' : pull.checksInProgress ? '🟡' : '🔴'} CI`,
@@ -259,7 +259,7 @@ async function sendToGoogleChat (pulls, memberStats, team, isAzure) {
         `${pull.notRejected ? '🟢' : '🔴'} Mudanças Solicitadas`
       ]
       if (!isAzure) status.push(`${pull.quality ? '🟢' : '🔴'} Qualidade`)
-      lines.push(`- <${pull.url}|${safeTitle}> (${pull.age}d)`)
+      lines.push(`- <${pull.url}|${chatTitle(pull.title)}> (${pull.age}d)`)
       lines.push(`  ${status.join(' | ')}`)
     }
   }
@@ -276,7 +276,7 @@ async function sendToGoogleChat (pulls, memberStats, team, isAzure) {
   lines.push('```')
 
   const totalPrs = pulls.length
-  const avgAge = totalPrs > 0 ? mean(map(pulls, (pull) => pull.age)).toFixed(0) : 0
+  const avgAge = averageAge(pulls)
   lines.push('')
   lines.push('```')
   lines.push(`Total: ${totalPrs} PRs`)
@@ -285,14 +285,7 @@ async function sendToGoogleChat (pulls, memberStats, team, isAzure) {
   lines.push('')
   lines.push('<users/all>')
 
-  const text = lines.join('\n')
-
-  await axios.post(GOOGLE_CHAT_WEBHOOK_URL, { text }, {
-    headers: { 'Content-Type': 'application/json; charset=UTF-8' }
-  })
-
-  console.log('')
-  console.log('Mensagem enviada para o Google Chat!')
+  await sendToGoogleChat(lines.join('\n'))
 }
 
 export default new PrOpenedCommand()

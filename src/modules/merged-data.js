@@ -1,11 +1,10 @@
 // @ts-check
 
 import { differenceInBusinessDays } from 'date-fns/differenceInBusinessDays'
-import { format } from 'date-fns/format'
 import { parseISO } from 'date-fns/parseISO'
-import { toZonedTime } from 'date-fns-tz/toZonedTime'
 import { requireGithubOrg } from '../core/env.js'
 import { githubFacade } from '../core/githubFacade.js'
+import { addDays, saoPauloDateTime, saoPauloDay } from '../utils/date.js'
 import { authorLabel } from '../utils/utils.js'
 
 export async function fetchMergedPRs (team, members, from, to) {
@@ -16,19 +15,20 @@ export async function fetchMergedPRs (team, members, from, to) {
     state: 'MERGED',
     organization: requireGithubOrg(),
     from,
-    to
+    // the search evaluates the range in UTC, where the last evening of Sao Paulo is the next day
+    to: addDays(to, 1)
   }).then((pulls) => {
     return pulls.filter((pull) => {
       if (!pull.mergedAt) return false
-      const mergedDate = pull.mergedAt.split('T').shift()
-      return mergedDate && mergedDate >= from && mergedDate <= to
+      const mergedDate = saoPauloDay(parseISO(pull.mergedAt))
+      return mergedDate >= from && mergedDate <= to
     })
   })
 
   for (const pull of pulls) {
     pull.title = pull.title.substring(0, 80) + (pull.title.length > 80 ? '...' : '')
-    pull.createdAt = pull.createdAt && format(toZonedTime(parseISO(pull.createdAt), 'America/Sao_Paulo'), 'yyyy-MM-dd HH:mm')
-    pull.mergedAt = pull.mergedAt && format(toZonedTime(parseISO(pull.mergedAt), 'America/Sao_Paulo'), 'yyyy-MM-dd HH:mm')
+    pull.createdAt = pull.createdAt && saoPauloDateTime(parseISO(pull.createdAt))
+    pull.mergedAt = pull.mergedAt && saoPauloDateTime(parseISO(pull.mergedAt))
     pull.durationDays = pull.createdAt && pull.mergedAt
       ? Math.max(differenceInBusinessDays(parseISO(pull.mergedAt), parseISO(pull.createdAt)), 1)
       : null
