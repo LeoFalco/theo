@@ -3,6 +3,7 @@
 import inquirer from 'inquirer'
 import { fetchTeams, resolveTeamMembers } from '../core/teams.js'
 import { dateFilter, dateValidator, notNullValidator } from '../core/validators.js'
+import { relativeDay, saoPauloDay } from './date.js'
 
 /**
  * Resolves the team to analyze, researching the teams of the organization at
@@ -66,81 +67,54 @@ function matchesTeam (team, name) {
 }
 
 /**
- * @param {{ from: any; to?: string | undefined; team?: string | undefined; }} options
+ * @param {{ from?: string, to?: string }} options
+ * @param {'from' | 'to'} field
+ * @param {string} label
+ * @returns {Promise<string>}
  */
-export async function promptFrom (options) {
-  if (options.from) {
-    if (options.from.toLowerCase() === 'today') {
-      return new Date().toISOString().split('T').shift()
+async function promptDate (options, field, label) {
+  const value = options[field]
+
+  if (value) {
+    const day = relativeDay(value)
+    if (day) return day
+
+    if (dateValidator(value) === true) {
+      return dateFilter(value)
     }
 
-    // yesterday
-    if (options.from.toLowerCase() === 'yesterday') {
-      const yesterday = new Date()
-      yesterday.setDate(yesterday.getDate() - 1)
-      return yesterday.toISOString().split('T').shift()
-    }
-
-    if (dateValidator(options.from) === true) {
-      return dateFilter(options.from)
-    }
-
-    console.warn(`Data inicial ${options.from} inválida, por favor informe uma data válida`)
-  }
-
-  const { from } = await inquirer.prompt([
-    {
-      type: 'input',
-      name: 'from',
-      message: 'Informe a data inicial no formato yyyy-mm-dd',
-      default: new Date().toISOString().split('T').shift(),
-      validate: dateValidator,
-      filter: dateFilter
-    }
-  ])
-
-  console.log('Data inicial selecionada:', from)
-
-  return from
-}
-
-/**
- * @param {{ from?: string | undefined; to: any; team?: string | undefined; }} options
- */
-export async function promptTo (options) {
-  if (options.to) {
-    if (options.to.toLowerCase() === 'today') {
-      return new Date().toISOString().split('T').shift()
-    }
-
-    if (options.to.toLowerCase() === 'yesterday') {
-      const yesterday = new Date()
-      yesterday.setDate(yesterday.getDate() - 1)
-      return yesterday.toISOString().split('T').shift()
-    }
-
-    if (dateValidator(options.to) === true) {
-      return dateFilter(options.to)
-    }
-
-    console.warn(`Data final ${options.to} inválida, por favor informe uma data válida`)
+    console.warn(`Data ${label} ${value} inválida, por favor informe uma data válida`)
   }
 
   // @ts-ignore
-  const { to } = await inquirer.prompt([
+  const answers = await inquirer.prompt([
     {
       type: 'input',
-      name: 'to',
-      message: 'Informe a data final no formato yyyy-mm-dd',
-      default: new Date().toISOString().split('T').shift(),
+      name: field,
+      message: `Informe a data ${label} no formato yyyy-mm-dd`,
+      default: saoPauloDay(new Date()),
       validate: dateValidator,
       filter: dateFilter
     }
   ])
 
-  console.log('Data final selecionada:', to)
+  console.log(`Data ${label} selecionada:`, answers[field])
 
-  return to
+  return answers[field]
+}
+
+/**
+ * @param {{ from?: string }} options
+ */
+export function promptFrom (options) {
+  return promptDate(options, 'from', 'inicial')
+}
+
+/**
+ * @param {{ to?: string }} options
+ */
+export function promptTo (options) {
+  return promptDate(options, 'to', 'final')
 }
 
 /**

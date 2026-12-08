@@ -1,17 +1,16 @@
 // @ts-check
 
-import axios from 'axios'
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 import { format } from 'date-fns/format'
 import { parseISO } from 'date-fns/parseISO'
 import { ptBR } from 'date-fns/locale/pt-BR'
-import { chain } from 'lodash-es'
 import ora from 'ora'
 import { githubFacade } from '../../core/githubFacade.js'
 import { fetchAzureMergedPRs } from '../../modules/merged-data-azure.js'
 import { fetchMergedPRs } from '../../modules/merged-data.js'
 import { getRemoteInfo } from '../pr/remote.js'
+import { chatTitle, sendToGoogleChat } from '../../utils/google-chat.js'
 import { promptFrom, promptTeam, promptTo } from '../../utils/prompt.js'
 import { sleep } from '../../utils/sleep.js'
 import { authorLabel, coloredConclusion, coloredStatus } from '../../utils/utils.js'
@@ -64,7 +63,7 @@ class PrMergedCommand {
 
     if (options.chat) {
       const jobUrls = await fetchMasterJobUrls(pulls)
-      await sendToGoogleChat(pulls, team, from, to, jobUrls)
+      await sendMergedToGoogleChat(pulls, team, from, to, jobUrls)
     }
   }
 
@@ -95,7 +94,7 @@ class PrMergedCommand {
     await this.render({ pulls })
 
     if (options.chat) {
-      await sendToGoogleChat(pulls, team, from, to)
+      await sendMergedToGoogleChat(pulls, team, from, to)
     }
   }
 
@@ -129,10 +128,7 @@ async function startPublishPooling (pulls) {
   console.log('Iniciando pooling de publicação')
   console.log('')
 
-  pulls = chain(pulls)
-    .uniqBy(pull => pull.repository.name)
-    .value()
-    .sort((a, b) => a.repository.name.localeCompare(b.repository.name))
+  pulls = uniqueByRepository(pulls)
 
   const updatedRepositoryNames = pulls.map(pull => pull.repository.name)
   console.log('Repositórios alterados:')
@@ -141,6 +137,9 @@ async function startPublishPooling (pulls) {
   }
 
   console.log('')
+
+  // the scheduled workflow kills the job at 10 minutes, and the chat message is sent after this
+  const deadline = Date.now() + 5 * 60 * 1000
 
   while (true) {
     for (const pull of pulls) {
@@ -170,22 +169,24 @@ async function startPublishPooling (pulls) {
       console.log('')
       break
     }
+    if (Date.now() >= deadline) {
+      console.log('')
+      console.log(new Date().toISOString(), 'Gave up waiting for the jobs after 5 minutes')
+      console.log('')
+      break
+    }
     console.log(new Date().toISOString(), 'Some PRs are still being published waiting...')
     await sleep(1000)
 
     const cleanLinesCount = pulls.length + 1
-    process.stdout.moveCursor(0, -cleanLinesCount)
+    // moveCursor only exists when stdout is a terminal
+    process.stdout.moveCursor?.(0, -cleanLinesCount)
   }
 }
 
 async function fetchMasterJobUrls (pulls) {
-  const uniqueRepos = chain(pulls)
-    .uniqBy(pull => pull.repository.name)
-    .value()
-    .sort((a, b) => a.repository.name.localeCompare(b.repository.name))
-
   const jobUrls = {}
-  for (const pull of uniqueRepos) {
+  for (const pull of uniqueByRepository(pulls)) {
     const { owner, repo } = pull.url.match(/https:\/\/github\.com\/(?<owner>.+?)\/(?<repo>.+?)\//)?.groups || {}
     const job = await githubFacade.listWorkflowJobs({ owner, repo })
     if (job?.html_url) {
@@ -195,13 +196,23 @@ async function fetchMasterJobUrls (pulls) {
   return jobUrls
 }
 
-const GOOGLE_CHAT_WEBHOOK_URL = process.env.GOOGLE_CHAT_WEBHOOK_URL
+/**
+ * @param {Array<Record<string, any>>} pulls
+ * @returns {Array<Record<string, any>>} the first pull of each repository, sorted by repository name
+ */
+function uniqueByRepository (pulls) {
+  const byRepository = new Map()
+  for (const pull of pulls) {
+    if (!byRepository.has(pull.repository.name)) byRepository.set(pull.repository.name, pull)
+  }
+  return [...byRepository.values()].sort((a, b) => a.repository.name.localeCompare(b.repository.name))
+}
 
 function formatDate (dateStr) {
   return format(parseISO(dateStr), 'dd/MM/yyyy (EEEE)', { locale: ptBR })
 }
 
-async function sendToGoogleChat (pulls, team, from, to, jobUrls = {}) {
+async function sendMergedToGoogleChat (pulls, team, from, to, jobUrls = {}) {
   const formattedFrom = formatDate(from)
   const formattedTo = formatDate(to)
   const period = formattedFrom === formattedTo
@@ -211,42 +222,31 @@ async function sendToGoogleChat (pulls, team, from, to, jobUrls = {}) {
   const title = `*PRs publicados - ${team} - ${period}*`
 
   if (pulls.length === 0) {
-    const text = `${title}\n\nNenhum PR publicado no período.`
-    await axios.post(GOOGLE_CHAT_WEBHOOK_URL, { text }, {
-      headers: { 'Content-Type': 'application/json; charset=UTF-8' }
-    })
-    console.log('')
-    console.log('Mensagem enviada para o Google Chat!')
+    await sendToGoogleChat(`${title}\n\nNenhum PR publicado no período.`)
     return
   }
 
   const lines = [title]
 
-  const grouped = chain(pulls)
-    .groupBy((pull) => pull.author?.login)
-    .value()
+  const grouped = Object.groupBy(pulls, (pull) => pull.author?.login)
 
   for (const [author, authorPulls] of Object.entries(grouped)) {
     lines.push('')
     const authorName = authorPulls[0].author?.name
     lines.push(authorName ? `*${authorName}* (${author})` : `*${author}*`)
     for (const pull of authorPulls) {
-      const cleanTitle = pull.title.replace(/<>/g, '-').replace(/\p{Emoji_Presentation}/gu, '').replace(/\s+/g, ' ').trim()
-      const safeTitle = cleanTitle.length > 70 ? cleanTitle.substring(0, 70) + '...' : cleanTitle
       const timeOnly = pull.mergedAt?.split(' ')[1] || pull.mergedAt
-      lines.push(`- <${pull.url}|${safeTitle}> (${timeOnly})`)
+      lines.push(`- <${pull.url}|${chatTitle(pull.title)}> (${timeOnly})`)
     }
   }
 
-  const memberStats = chain(pulls)
-    .groupBy((pull) => pull.author?.login)
-    .map((memberPulls, author) => ({
+  const memberStats = Object.entries(grouped)
+    .map(([author, memberPulls]) => ({
       author: authorLabel(memberPulls[0].author) || author,
       count: memberPulls.length
     }))
-    .sortBy('count')
+    .toSorted((a, b) => a.count - b.count)
     .reverse()
-    .value()
 
   lines.push('')
   lines.push('')
@@ -276,14 +276,7 @@ async function sendToGoogleChat (pulls, team, from, to, jobUrls = {}) {
   lines.push('')
   lines.push('<users/all>')
 
-  const text = lines.join('\n')
-
-  await axios.post(GOOGLE_CHAT_WEBHOOK_URL, { text }, {
-    headers: { 'Content-Type': 'application/json; charset=UTF-8' }
-  })
-
-  console.log('')
-  console.log('Mensagem enviada para o Google Chat!')
+  await sendToGoogleChat(lines.join('\n'))
 }
 
 export default new PrMergedCommand()
