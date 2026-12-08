@@ -1,5 +1,6 @@
 // @ts-check
 
+import { resolve } from 'node:path'
 import { $ } from './exec.js'
 
 /**
@@ -32,6 +33,17 @@ export async function listWorkTrees () {
 
   if (workTrees.length > 0) workTrees[0].isMain = true
   return workTrees
+}
+
+/**
+ * Finds the worktree the command is running from, even from one of its subfolders.
+ * @template {{ path: string }} T
+ * @param {T[]} workTrees
+ * @returns {Promise<T | undefined>}
+ */
+export async function findCurrentWorkTree (workTrees) {
+  const topLevel = resolve(await $(['git', 'rev-parse', '--show-toplevel'], { disableLog: true, loading: false }))
+  return workTrees.find((w) => resolve(w.path) === topLevel)
 }
 
 /**

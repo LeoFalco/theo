@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'bun:test'
-import { countUnmergedCommits } from '../../src/commands/repo-clean/index.js'
+import { countUnmergedCommits, listLocalBranches } from '../../src/commands/repo-clean/index.js'
 
 const originalCwd = process.cwd()
 let dir = ''
@@ -61,4 +61,21 @@ test('countUnmergedCommits keeps a branch with commits after the squash merge', 
 
 test('countUnmergedCommits returns null when git fails, never 0', async () => {
   assert.equal(await countUnmergedCommits('missing', 'main'), null)
+})
+
+test('listLocalBranches flags a branch that is behind its own remote', async () => {
+  const remote = mkdtempSync(join(tmpdir(), 'repo-clean-remote-'))
+  try {
+    Bun.spawnSync(['git', 'init', '--bare', remote])
+    git('remote', 'add', 'origin', remote)
+    git('push', '-u', 'origin', 'feat', 'main')
+    git('branch', '-f', 'feat', 'feat~1')
+
+    const branches = await listLocalBranches()
+
+    assert.equal(branches.find((b) => b.name === 'feat')?.behind, true)
+    assert.equal(branches.find((b) => b.name === 'main')?.behind, false)
+  } finally {
+    rmSync(remote, { recursive: true, force: true })
+  }
 })

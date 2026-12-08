@@ -4,7 +4,7 @@ import chalk from 'chalk'
 import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
 import { error, info, warn } from '../../core/patch-console-log.js'
-import { listWorkTrees } from '../../core/worktrees.js'
+import { findCurrentWorkTree, listWorkTrees } from '../../core/worktrees.js'
 import { resolveDefaultBranch } from '../../core/default-branch.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 
@@ -19,7 +19,7 @@ const GIT_CONCURRENCY = 8
 /** @typedef {Awaited<ReturnType<typeof listWorkTrees>>[number]} WorkTree */
 /** @typedef {ReturnType<typeof resolvePushMode>} PushMode */
 /** @typedef {{ name: string, commits: number, push: PushMode }} RebaseItem */
-/** @typedef {{ rebase: RebaseItem[], delete: string[] }} Plan */
+/** @typedef {{ rebase: RebaseItem[], delete: string[], worktrees: WorkTree[] }} Plan */
 
 class RepoCleanCommand {
   /**
@@ -60,7 +60,8 @@ class RepoCleanCommand {
     const workTrees = await listWorkTrees()
     const workTreeBranches = new Set(workTrees.map((w) => w.branch).filter(Boolean))
     const baseWorkTree = workTrees.find((w) => w.branch === baseBranch)
-    const runningFromWorkTree = workTrees.some((w) => w.path === process.cwd() && !w.isMain)
+    const currentWorkTree = await findCurrentWorkTree(workTrees)
+    const runningFromWorkTree = Boolean(currentWorkTree && !currentWorkTree.isMain)
 
     await updateDefaultBranch({ defaultBranch, baseBranch, currentBranchName, workTreeBranches })
 
@@ -80,8 +81,13 @@ class RepoCleanCommand {
     const unmergedCounts = await mapWithConcurrency(candidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(branch.name, baseBranch))
 
     /** @type {Plan} */
-    const plan = { rebase: [], delete: [] }
+    const plan = { rebase: [], delete: [], worktrees: workTrees.filter((w) => !w.isMain && w !== currentWorkTree) }
     for (const [index, branch] of candidates.entries()) {
+      if (branch.behind) {
+        // O force-push apagaria os commits que só existem no remote.
+        warn(`${branch.name}: está atrás de origin/${branch.name} — branch mantida como estava`)
+        continue
+      }
       const commits = unmergedCounts[index]
       if (commits === null) {
         warn(`${branch.name}: não foi possível comparar com ${baseBranch} — branch mantida como estava`)
@@ -94,7 +100,7 @@ class RepoCleanCommand {
       plan.rebase.push({ name: branch.name, commits, push: resolvePushMode(branch) })
     }
 
-    if (plan.rebase.length === 0 && plan.delete.length === 0) {
+    if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
       info(`Nenhuma branch local para rebasear ou deletar em relação a ${baseBranch}`)
     } else {
       printPlan({ plan, baseBranch, defaultBranch })
@@ -147,8 +153,7 @@ class RepoCleanCommand {
       await $(`git checkout ${baseBranch}`)
     }
 
-    const removableWorkTrees = workTrees.filter((w) => !w.isMain && w.path !== process.cwd())
-    for (const workTree of removableWorkTrees) {
+    for (const workTree of plan.worktrees) {
       info(`Removendo worktree ${workTree.path}${workTree.branch ? ` (${workTree.branch})` : ''}`)
       const removed = await $(['git', 'worktree', 'remove', workTree.path], { reject: false, returnProperty: 'all' })
       if (!removed.success) {
@@ -355,6 +360,12 @@ function printPlan ({ plan, baseBranch, defaultBranch }) {
     for (const branch of plan.delete) console.log(`    ${branch}`)
   }
 
+  if (plan.worktrees.length > 0) {
+    console.log('')
+    console.log('  ' + red('Remover worktree'))
+    for (const workTree of plan.worktrees) console.log(`    ${workTree.path}${workTree.branch ? ` ${dim(`(${workTree.branch})`)}` : ''}`)
+  }
+
   console.log('')
 }
 
@@ -406,9 +417,9 @@ async function remoteBranchExists (branch) {
 
 /**
  * Lista as branches locais com o estado do upstream de cada uma.
- * @returns {Promise<Array<{ name: string, upstream: string | null, gone: boolean, remoteExists: boolean }>>}
+ * @returns {Promise<Array<{ name: string, upstream: string | null, gone: boolean, behind: boolean, remoteExists: boolean }>>}
  */
-async function listLocalBranches () {
+export async function listLocalBranches () {
   const output = await $('git for-each-ref --format=%(refname:short)%09%(upstream:short)%09%(upstream:track) refs/heads', { disableLog: true, loading: false })
   if (typeof output !== 'string' || output === '') return []
 
@@ -422,6 +433,8 @@ async function listLocalBranches () {
       name,
       upstream: upstream || null,
       gone: (track || '').includes('gone'),
+      // Só conta o upstream para onde o push vai: estar atrás de origin/<base> é o caso normal.
+      behind: upstream === `origin/${name}` && (track || '').includes('behind'),
       remoteExists: remoteBranches.has(name)
     }
   })
