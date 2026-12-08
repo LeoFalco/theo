@@ -28,6 +28,10 @@ class WorktreeCleanCommand {
     // A worktree principal não pode ser removida com `git worktree remove`, e a worktree
     // onde o comando está rodando também não — o git recusa remover o diretório atual.
     const current = await findCurrentWorkTree(workTrees)
+    if (!current) {
+      warn('Não foi possível identificar a worktree atual — nenhuma worktree foi removida.')
+      return
+    }
     const removable = workTrees.filter((w) => !w.isMain && w !== current)
 
     if (removable.length === 0) {
@@ -113,7 +117,7 @@ class WorktreeCleanCommand {
 
     await $('git worktree prune')
 
-    if (current && !current.isMain) {
+    if (!current.isMain) {
       warn(`O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`)
     }
 

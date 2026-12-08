@@ -70,10 +70,13 @@ test('listLocalBranches flags a branch that is behind its own remote', async () 
     git('remote', 'add', 'origin', remote)
     git('push', '-u', 'origin', 'feat', 'main')
     git('branch', '-f', 'feat', 'feat~1')
+    git('push', 'origin', 'refs/remotes/origin/feat:refs/heads/no-upstream')
+    git('branch', 'no-upstream', 'feat')
 
     const branches = await listLocalBranches()
 
     assert.equal(branches.find((b) => b.name === 'feat')?.behind, true)
+    assert.equal(branches.find((b) => b.name === 'no-upstream')?.behind, true)
     assert.equal(branches.find((b) => b.name === 'main')?.behind, false)
   } finally {
     rmSync(remote, { recursive: true, force: true })

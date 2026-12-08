@@ -81,7 +81,8 @@ class RepoCleanCommand {
     const unmergedCounts = await mapWithConcurrency(candidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(branch.name, baseBranch))
 
     /** @type {Plan} */
-    const plan = { rebase: [], delete: [], worktrees: workTrees.filter((w) => !w.isMain && w !== currentWorkTree) }
+    const plan = { rebase: [], delete: [], worktrees: currentWorkTree ? workTrees.filter((w) => !w.isMain && w !== currentWorkTree) : [] }
+    if (!currentWorkTree) warn('Não foi possível identificar a worktree atual — nenhuma worktree será removida')
     for (const [index, branch] of candidates.entries()) {
       if (branch.behind) {
         // O force-push apagaria os commits que só existem no remote.
@@ -427,17 +428,25 @@ export async function listLocalBranches () {
   const remoteOutput = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'], { disableLog: true, loading: false })
   const remoteBranches = new Set(typeof remoteOutput === 'string' ? remoteOutput.split('\n') : [])
 
-  return output.split('\n').filter(Boolean).map((line) => {
+  const branches = output.split('\n').filter(Boolean).map((line) => {
     const [name, upstream, track] = line.split('\t')
     return {
       name,
       upstream: upstream || null,
       gone: (track || '').includes('gone'),
-      // Só conta o upstream para onde o push vai: estar atrás de origin/<base> é o caso normal.
-      behind: upstream === `origin/${name}` && (track || '').includes('behind'),
       remoteExists: remoteBranches.has(name)
     }
   })
+
+  // Compara com origin/<nome>, para onde o push vai, e não com o upstream: ele pode ser outro ou nem existir.
+  const behind = await mapWithConcurrency(branches, GIT_CONCURRENCY, async (branch) => {
+    if (!branch.remoteExists) return false
+    const missing = await $(['git', 'rev-list', '--count', `refs/heads/${branch.name}..refs/remotes/origin/${branch.name}`], { disableLog: true, loading: false, reject: false, returnProperty: 'all' })
+    // Se o git falhar, a branch conta como atrás: é o lado que não apaga nada.
+    return !missing.success || Number(missing.stdout) > 0
+  })
+
+  return branches.map((branch, index) => ({ ...branch, behind: behind[index] }))
 }
 
 /**
