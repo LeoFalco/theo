@@ -458,6 +458,9 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
       await fluxClient.createCardComment({
         cardId: card.id,
         content: `Pull request ${pullRequest.url} merged successfully. ${job?.html_url}`
+      }).catch((error) => {
+        // the PR is already merged: a lost comment must not stop the next PRs nor the card move
+        console.log(yellow(`    Comment not added to card "${card.name}": ${error.message}`))
       })
     } else if (state === 'MERGED') {
       counters.merged++
@@ -554,7 +557,9 @@ async function waitForMergeCompletion ({ currentBranch }) {
         name: item.name || item.context,
         status: (item.status || item.state || '').toLowerCase(),
         conclusion: (item.conclusion || '').toLowerCase(),
-        detailsUrl: item.detailsUrl || item.targetUrl
+        detailsUrl: item.detailsUrl || item.targetUrl,
+        // read here because status and conclusion are padded for display below
+        failed: String(item.conclusion).toLowerCase() === 'failure' || ['failure', 'error'].includes(String(item.state).toLowerCase())
       }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -578,7 +583,7 @@ async function waitForMergeCompletion ({ currentBranch }) {
 
     loading.text = text.join('\n')
 
-    const someCheckFailed = statusCheckRollup.some((/** @type {{ conclusion: string; }} */ item) => item.conclusion === 'failure')
+    const someCheckFailed = statusCheckRollup.some((/** @type {{ failed: boolean; }} */ item) => item.failed)
     if (someCheckFailed) {
       console.log(text.join('\n'))
       loading.stopAndPersist({
