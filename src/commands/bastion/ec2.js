@@ -11,6 +11,13 @@ const ec2 = new EC2({
   credentials: fromIni({ profile: 'bastion' })
 })
 
+export function staleSshRanges (sshPermissions, description, cidr) {
+  return sshPermissions
+    .flatMap(p => p.IpRanges || [])
+    .filter(r => r.Description === description && r.CidrIp !== cidr)
+    .map(r => ({ CidrIp: r.CidrIp }))
+}
+
 class EC2Facade {
   async getInstance ({ instanceId }) {
     return ec2.send(new DescribeInstancesCommand({
@@ -71,7 +78,7 @@ class EC2Facade {
   async syncMySshIngress ({ instanceId }) {
     const myIp = (await axios.get('https://checkip.amazonaws.com')).data.trim()
     const cidr = `${myIp}/32`
-    const description = `Leo @ ${os.hostname()}`
+    const description = `${os.userInfo().username} @ ${os.hostname()}`
 
     const instance = await this.getInstance({ instanceId })
     const bastionSg = (instance.SecurityGroups || []).find(sg => sg.GroupName === BASTION_SG_NAME)
@@ -86,27 +93,32 @@ class EC2Facade {
     const sshPermissions = (sg.IpPermissions || []).filter(p => p.IpProtocol === 'tcp' && p.FromPort === 22 && p.ToPort === 22)
     const alreadyAuthorized = sshPermissions.some(p => (p.IpRanges || []).some(r => r.CidrIp === cidr))
 
-    if (alreadyAuthorized) {
+    const staleRanges = staleSshRanges(sshPermissions, description, cidr)
+
+    if (alreadyAuthorized && staleRanges.length === 0) {
       console.log(`- SSH ingress already authorized for ${cidr} on ${bastionSg.GroupId}`)
       return { groupId: bastionSg.GroupId, cidr, changed: false }
     }
 
-    if (sshPermissions.length > 0) {
-      await ec2.send(new RevokeSecurityGroupIngressCommand({
+    // authorize before revoking: a failure here must not leave the group without access
+    if (!alreadyAuthorized) {
+      await ec2.send(new AuthorizeSecurityGroupIngressCommand({
         GroupId: bastionSg.GroupId,
-        IpPermissions: sshPermissions
+        IpPermissions: [{
+          IpProtocol: 'tcp',
+          FromPort: 22,
+          ToPort: 22,
+          IpRanges: [{ CidrIp: cidr, Description: description }]
+        }]
       }))
     }
 
-    await ec2.send(new AuthorizeSecurityGroupIngressCommand({
-      GroupId: bastionSg.GroupId,
-      IpPermissions: [{
-        IpProtocol: 'tcp',
-        FromPort: 22,
-        ToPort: 22,
-        IpRanges: [{ CidrIp: cidr, Description: description }]
-      }]
-    }))
+    if (staleRanges.length > 0) {
+      await ec2.send(new RevokeSecurityGroupIngressCommand({
+        GroupId: bastionSg.GroupId,
+        IpPermissions: [{ IpProtocol: 'tcp', FromPort: 22, ToPort: 22, IpRanges: staleRanges }]
+      }))
+    }
 
     console.log(`- SSH ingress updated on ${bastionSg.GroupId}: ${cidr} (${description})`)
     return { groupId: bastionSg.GroupId, cidr, changed: true }
@@ -131,9 +143,7 @@ class EC2Facade {
     }).filter(group => !linkedIds.includes(group.GroupId))
 
     if (groups.NextToken) {
-      console.warn('Has next groups page')
-    } else {
-      console.warn('Has not next groups page')
+      console.warn('Security group list is truncated: there is a next page that was not read')
     }
 
     return {

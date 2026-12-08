@@ -17,7 +17,7 @@ class PushCommand {
     }
 
     const currentBranchName = await $('git rev-parse --abbrev-ref HEAD')
-    await $(`git push origin ${currentBranchName} -u -f --no-verify`)
+    await $(`git push origin ${currentBranchName} -u --force-with-lease --no-verify`)
     info(`pushed branch ${currentBranchName}`)
   }
 }

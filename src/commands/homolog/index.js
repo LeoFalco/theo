@@ -1,6 +1,13 @@
 import { $ } from '../../core/exec.js'
 import { resolveDefaultBranch } from '../../core/default-branch.js'
 
+// `git cherry` marks with "+" the commits whose patch is not on the upstream yet
+export function pendingCommits (cherryOutput) {
+  return cherryOutput.split('\n')
+    .filter(line => line.startsWith('+ '))
+    .map(line => line.slice(2).trim())
+}
+
 class PreviewCommand {
   install ({ program }) {
     program
@@ -34,12 +41,15 @@ class PreviewCommand {
     // rebase homolog branch on top of default branch
     await $(`git rebase ${defaultBranch}`)
 
-    // get all commit hashes between default branch and initial branch
-    const commitHashes = await $(`git log --reverse ${defaultBranch}..${initialBranch} --format=%H`).then(result => result.trim().split('\n').filter(Boolean))
+    const commitHashes = pendingCommits(await $(`git cherry homolog ${initialBranch}`))
 
     for (const commitHash of commitHashes) {
-      // cherry-pick commit
-      await $(`git cherry-pick ${commitHash}`)
+      const picked = await $(`git cherry-pick ${commitHash}`, { reject: false, returnProperty: 'all' })
+      if (!picked.success) {
+        await $('git cherry-pick --abort', { reject: false })
+        await $(`git checkout ${initialBranch}`)
+        throw new Error(`Could not cherry-pick ${commitHash} onto homolog, nothing was pushed\n\n${picked.stderr}`)
+      }
     }
 
     // push homolog branch to remote
