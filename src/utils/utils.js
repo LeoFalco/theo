@@ -2,7 +2,7 @@ import { Chalk } from 'chalk'
 import { differenceInDays } from 'date-fns/differenceInDays'
 import { parseISO } from 'date-fns/parseISO'
 
-export const chalk = new Chalk()
+const chalk = new Chalk()
 
 export function isReady (pull) {
   return !pull.isDraft && !pull.labels.nodes.some((label) => label.name.toLowerCase().includes('wait'))
@@ -18,10 +18,6 @@ export function isRejected (pull) {
 
 export function isMergeable (pull) {
   return pull.mergeable === 'MERGEABLE' || pull.state === 'MERGED'
-}
-
-export function isMerged (pull) {
-  return pull.state === 'MERGED'
 }
 
 /**
@@ -90,7 +86,7 @@ export function isChecksPassed (pull) {
     }, {})
 
   Object.keys(checksByName).forEach((name) => {
-    checksByName[name] = checksByName[name].filter((check) => ['success', 'skipped'].includes(check.conclusion))
+    checksByName[name] = checksByName[name].filter((check) => ['success', 'skipped', 'neutral'].includes(check.conclusion))
   })
 
   return Object.values(checksByName).every((checks) => checks.length > 0)
@@ -114,20 +110,6 @@ export function padEnd (value, length) {
   return String(value || '')
     .padEnd(length, ' ')
     .substring(0, length)
-}
-
-export function formatTitle (title) {
-  const titleAString = String(title || '')
-
-  if (titleAString.includes('<>')) {
-    return titleAString.substring(titleAString.indexOf('<>') + 2).trim()
-  }
-
-  if (titleAString.includes(' - ')) {
-    return titleAString.substring(titleAString.indexOf(' - ') + 3).trim()
-  }
-
-  return titleAString
 }
 
 export function coloredStatus (status) {

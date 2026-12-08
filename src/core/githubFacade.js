@@ -3,7 +3,7 @@
 import { getOctokit } from './octokit.js'
 import chalk from 'chalk'
 
-const { red, yellow } = chalk
+const { red } = chalk
 
 const GET_PULL_REQUESTS = `#graphql
       query listPullRequests($organization: String!, $repository: String!, $number: Int!) {
@@ -122,13 +122,15 @@ class GithubFacade {
    */
   async listPullRequestsV2 (params) {
     const LIST_PRS_V2 = `#graphql
-      query listPullRequestsByState($searchQuery: String!) {
+      query listPullRequestsByState($searchQuery: String!, $cursor: String) {
         search(
           type: ISSUE
           query: $searchQuery
           first: 100
+          after: $cursor
         ) {
           issueCount
+          pageInfo { hasNextPage endCursor }
           nodes {
             ... on PullRequest {
               id
@@ -160,7 +162,7 @@ class GithubFacade {
             ? `is:pr org:${params.organization} is:${state} merged:${params.from}..${params.to} sort:merged-desc author:${assignee}`
             : `is:pr org:${params.organization} is:${state} created:${params.from}..${params.to} sort:created-desc author:${assignee}`
           console.log(`Query [${assignee}]:`, searchQuery)
-          const data = await getOctokit().graphql(LIST_PRS_V2, {
+          const data = await getOctokit().graphql.paginate(LIST_PRS_V2, {
             searchQuery
           })
 
@@ -232,22 +234,6 @@ class GithubFacade {
     })
   }
 
-  async isAheadOfBase ({ owner, repo, baseRef, headRef }) {
-    const compare = await getOctokit().rest.repos.compareCommits({
-      owner,
-      repo,
-      base: baseRef,
-      head: headRef
-    }).catch(() => {
-      console.log(yellow('[ignored] Could not can check if PR is ahead of base'))
-      return null
-    })
-
-    if (compare == null) return true
-
-    return compare.data.ahead_by >= 0
-  }
-
   async rebasePullRequest ({ owner, repo, number }) {
     await getOctokit().rest.pulls.updateBranch({
       owner,
@@ -263,7 +249,7 @@ export const getChecks = async (owner, repo, ref) => {
       owner,
       repo,
       ref,
-      per_page: 10,
+      per_page: 100,
       page: 1,
       filter: 'latest'
     })

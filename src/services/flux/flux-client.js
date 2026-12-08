@@ -28,6 +28,7 @@ client.interceptors.response.use(
   response => {
     if (response.data.errors) {
       console.error('GraphQL Errors:', JSON.stringify(response.data.errors, null, 2))
+      throw new Error('Flux GraphQL error: ' + response.data.errors.map((error) => error.message).join('; '))
     }
     return response
   },
