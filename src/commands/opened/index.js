@@ -5,6 +5,7 @@ import chalkTable from 'chalk-table'
 import { format } from 'date-fns/format'
 import { ptBR } from 'date-fns/locale/pt-BR'
 import ora from 'ora'
+import { requireGoogleChatWebhookUrl } from '../../core/env.js'
 import { githubFacade } from '../../core/githubFacade.js'
 import { fetchAzureOpenedPRs } from '../../modules/opened-data-azure.js'
 import { fetchOpenedPRs } from '../../modules/opened-data.js'
@@ -35,6 +36,8 @@ class PrOpenedCommand {
    * @param {boolean | undefined} options.team
    */
   async action (options) {
+    if (options.chat) requireGoogleChatWebhookUrl()
+
     const remoteInfo = await getRemoteInfo()
 
     if (remoteInfo?.provider === 'azure') {
