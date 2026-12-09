@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'bun:test'
-import { countUnmergedCommits, listLocalBranches } from '../../src/commands/repo-clean/index.js'
+import { countUnmergedCommits, listLocalBranches, pushRefs } from '../../src/commands/repo-clean/index.js'
 
 const originalCwd = process.cwd()
 let dir = ''
@@ -80,5 +80,31 @@ test('listLocalBranches flags a branch that is behind its own remote', async () 
     assert.equal(branches.find((b) => b.name === 'main')?.behind, false)
   } finally {
     rmSync(remote, { recursive: true, force: true })
+  }
+})
+
+test('pushRefs reports a branch updated on the remote after the fetch as rejected, not overwritten', async () => {
+  const remote = mkdtempSync(join(tmpdir(), 'repo-clean-remote-'))
+  const colleague = mkdtempSync(join(tmpdir(), 'repo-clean-colleague-'))
+  try {
+    Bun.spawnSync(['git', 'init', '--bare', remote])
+    git('remote', 'add', 'origin', remote)
+    git('push', '-u', 'origin', 'feat', 'main')
+    // a colleague's push from another clone: a push by url from this repo would update origin/feat too
+    Bun.spawnSync(['git', 'clone', '-q', remote, colleague])
+    const pushed = Bun.spawnSync(['git', 'push', '--force', 'origin', 'origin/main:refs/heads/feat'], { cwd: colleague })
+    if (pushed.exitCode !== 0) throw new Error(pushed.stderr.toString())
+    git('branch', '-f', 'feat', 'feat~1')
+    git('branch', 'fresh', 'main')
+
+    const rejected = await pushRefs(['--force-with-lease', 'feat', 'fresh'])
+
+    assert.match(rejected.get('feat') ?? '', /stale info/)
+    assert.equal(rejected.has('fresh'), false)
+    const revParse = (/** @type {string[]} */ ...args) => Bun.spawnSync(['git', ...args], { cwd: dir }).stdout.toString().trim()
+    assert.equal(revParse('--git-dir', remote, 'rev-parse', 'feat'), revParse('rev-parse', 'main'))
+  } finally {
+    rmSync(remote, { recursive: true, force: true })
+    rmSync(colleague, { recursive: true, force: true })
   }
 })

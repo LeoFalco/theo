@@ -139,8 +139,9 @@ class RepoCleanCommand {
     }
 
     // Um push só para todas as branches: cada push é uma ida ao remote.
+    // Lease: entre o fetch e a confirmação alguém pode ter feito push, e esse trabalho não pode ser sobrescrito.
     if (toPush.length > 0) {
-      const rejected = await pushRefs(['--force', ...toPush.map((item) => item.name)])
+      const rejected = await pushRefs(['--force-with-lease', ...toPush.map((item) => item.name)])
       for (const item of toPush) {
         if (rejected.has(item.name)) {
           warn(`${item.name}: rebaseada em ${baseBranch}, mas o push falhou: ${rejected.get(item.name)}`)
@@ -262,7 +263,7 @@ async function buildRemoteBranchChoices (branches) {
  * @param {string[]} args
  * @returns {Promise<Map<string, string>>}
  */
-async function pushRefs (args) {
+export async function pushRefs (args) {
   const result = await $(['git', 'push', '--porcelain', '--no-verify', 'origin', ...args], { reject: false, returnProperty: 'all' })
   /** @type {Map<string, string>} */
   const rejected = new Map()
