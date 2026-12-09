@@ -46,14 +46,14 @@ const TEAMS = {
   'FSM Sustentação': FSM_MAINTENANCE_TEAM_MEMBERS.sort()
 }
 
-const ALL_MEMBERS = [...new Set([
+const ALL_MEMBERS = [
   ...TEMP_PROJECT_TEAM_MEMBERS,
   ...GRID_PROJECT_TEAM_MEMBERS,
   ...GRID_MAINTENANCE_TEAM_MEMBERS,
   ...FSM_PROJECT_TEAM_MEMBERS,
   ...FSM_MAINTENANCE_TEAM_MEMBERS,
   ...QUALITY_TEAM
-])].sort()
+]
 
 const duplicateMembers = ALL_MEMBERS.filter((item, index) => ALL_MEMBERS.indexOf(item) !== index)
 

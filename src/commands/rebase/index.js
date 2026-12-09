@@ -67,7 +67,8 @@ class RebaseCommand {
         }
       }
 
-      await $(`git push -u origin ${currentBranchName} --force --no-verify`)
+      // the fetch above refreshes the lease, so only --force-if-includes still notices commits pushed by others
+      await $(`git push -u origin ${currentBranchName} --force-with-lease --force-if-includes --no-verify`)
     }
   }
 }

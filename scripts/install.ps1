@@ -62,8 +62,14 @@ if (-not (Test-Path $installDir)) {
 } else {
   Write-Step 'Updating theo...'
   [string]$oldHead = git -C $installDir rev-parse HEAD
-  git -C $installDir fetch --all --quiet
-  git -C $installDir reset --hard origin/master --quiet
+  # ~/.theo may be a development checkout: never move a branch or discard edits
+  $dirty = git -C $installDir status --porcelain --untracked-files=no
+  $branch = git -C $installDir rev-parse --abbrev-ref HEAD
+  if ($dirty -or $branch -ne 'master') {
+    throw "$installDir has uncommitted changes or is not on the master branch, not updating. Commit or stash the changes, run 'git -C $installDir checkout master' and try again."
+  }
+  git -C $installDir pull --ff-only --quiet origin master
+  if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward $installDir to origin/master, not updating." }
 }
 
 if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {

@@ -63,9 +63,16 @@ else
   echo "▷ Updating theo..."
 
   OLD_HEAD=$(git rev-parse HEAD)
-  git fetch --all >> /dev/null
-  git reset --hard origin/master
-  git pull
+  # ~/.theo may be a development checkout: never move a branch or discard edits
+  if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ "$(git rev-parse --abbrev-ref HEAD)" != "master" ]; then
+    echo "▷ ~/.theo has uncommitted changes or is not on the master branch, not updating."
+    echo "▷ Commit or stash the changes, run 'git -C ~/.theo checkout master' and try again."
+    exit 1
+  fi
+  if ! git pull --ff-only origin master; then
+    echo "▷ Could not fast-forward ~/.theo to origin/master, not updating."
+    exit 1
+  fi
 
   echo "▷ Updated theo."
   cd - >> /dev/null
@@ -81,8 +88,6 @@ BUN=$(command -v bun || echo ~/.bun/bin/bun)
 echo "▷ Installing dependencies..."
 "$BUN" install --frozen-lockfile >> /dev/null
 echo "▷ Installed dependencies."
-git add -A
-git reset --hard >> /dev/null
 cd - >> /dev/null
 
 show_changelog
@@ -90,7 +95,7 @@ show_changelog
 if [ -f ~/.bashrc ]; then
   if ! grep -q "\.theo" ~/.bashrc; then
     echo "▷ Adding theo to bashrc..."
-    echo "\nsource ~/.theo/scripts/alias.sh" >> ~/.bashrc
+    printf '\nsource ~/.theo/scripts/alias.sh\n' >> ~/.bashrc
     echo "▷ Added theo to bashrc."
   else
     echo "▷ theo already added to bashrc."
@@ -101,7 +106,7 @@ if [ -f ~/.zshrc ]; then
   if ! grep -q "\.theo" ~/.zshrc; then
     echo "▷ Adding theo to zshrc..."
     echo
-    echo "\nsource ~/.theo/scripts/alias.sh" >> ~/.zshrc
+    printf '\nsource ~/.theo/scripts/alias.sh\n' >> ~/.zshrc
     echo "▷ Added theo to zshrc."
   else
     echo "▷ theo already added to zshrc."
@@ -111,7 +116,7 @@ fi
 if [ -f ~/.config/fish/config.fish ]; then
   if ! grep -q "\.theo" ~/.config/fish/config.fish; then
     echo "▷ Adding theo to fish..."
-    echo "\nsource ~/.theo/scripts/alias.fish.sh" >> ~/.config/fish/config.fish
+    printf '\nsource ~/.theo/scripts/alias.fish.sh\n' >> ~/.config/fish/config.fish
     echo "▷ Added theo to fish."
   else
     echo "▷ theo already added to fish."
