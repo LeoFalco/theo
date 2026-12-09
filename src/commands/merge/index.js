@@ -59,71 +59,72 @@ class PrMergeCommand {
    * @param {boolean} options.refresh
    */
   async actionWithFlux (options) {
-    console.log(blue('Fetching cards from Flux PUBLISH stage...'))
+    while (true) {
+      console.log(blue('Fetching cards from Flux PUBLISH stage...'))
 
-    const cards = await fluxClient.getUnopenedCards({
-      stageId: STAGES.PUBLISH,
-      take: 10,
-      skip: 0
-    })
+      const cards = await fluxClient.getUnopenedCards({
+        stageId: STAGES.PUBLISH,
+        take: 10,
+        skip: 0
+      })
 
-    if (!cards || cards.length === 0) {
-      console.log(gray('No cards found in publish stage'))
-      return
-    }
-
-    for (let i = 0; i < cards.length; i++) {
-      await extractPrData(cards[i], i + 1, cards.length)
-    }
-
-    const totalPrs = cards.reduce((sum, card) => sum + card.pullRequests.length, 0)
-    console.log()
-    console.log(blue(`Found ${bold(cards.length)} cards with ${bold(totalPrs)} pull requests`))
-
-    const confirmed = await confirmFluxMerge(options)
-
-    if (confirmed) {
-      console.log()
-      console.log(bold('Starting merge process...'))
-
-      const summary = { merged: 0, skipped: 0, failed: 0, cardsMoved: 0 }
+      if (!cards || cards.length === 0) {
+        console.log(gray('No cards found in publish stage'))
+        return
+      }
 
       for (let i = 0; i < cards.length; i++) {
-        const result = await mergeCardPrs(cards[i], options, i + 1, cards.length)
-        summary.merged += result.merged
-        summary.skipped += result.skipped
-        summary.failed += result.failed
-        const moved = await moveCardToMergedStage(cards[i])
-        if (moved) summary.cardsMoved++
+        await extractPrData(cards[i], i + 1, cards.length)
       }
 
+      const totalPrs = cards.reduce((sum, card) => sum + card.pullRequests.length, 0)
       console.log()
-      console.log(dim('──────────────────────────────'))
-      console.log(green(bold('All done!')))
-      console.log()
-      console.log(bold('Summary:'))
-      console.log(`  Cards: ${cards.length} total, ${green(summary.cardsMoved + ' moved')}${summary.cardsMoved < cards.length ? ', ' + yellow((cards.length - summary.cardsMoved) + ' not moved') : ''}`)
-      console.log(`  PRs:   ${totalPrs} total, ${green(summary.merged + ' merged')}${summary.skipped ? ', ' + yellow(summary.skipped + ' skipped') : ''}${summary.failed ? ', ' + red(summary.failed + ' failed') : ''}`)
-      console.log()
-      console.log(dim('Links:'))
-      console.log(`  ${dim('flux:')} https://app.fluxcontrol.com.br/#/fluxo/b23ec9c8-8aeb-471a-8b2f-cd1af4f5e73e?view_mode=table`)
-      console.log(`  ${dim('jobs:')} theo merged --from=today --to=today --team=GRID`)
+      console.log(blue(`Found ${bold(cards.length)} cards with ${bold(totalPrs)} pull requests`))
 
-      const everyCardMoved = cards.every(card => card.moved === true)
-      if (everyCardMoved) {
-        process.exit(0)
+      const confirmed = await confirmFluxMerge(options)
+
+      if (confirmed) {
+        console.log()
+        console.log(bold('Starting merge process...'))
+
+        const summary = { merged: 0, skipped: 0, failed: 0, cardsMoved: 0 }
+
+        for (let i = 0; i < cards.length; i++) {
+          const result = await mergeCardPrs(cards[i], options, i + 1, cards.length)
+          summary.merged += result.merged
+          summary.skipped += result.skipped
+          summary.failed += result.failed
+          const moved = await moveCardToMergedStage(cards[i])
+          if (moved) summary.cardsMoved++
+        }
+
+        console.log()
+        console.log(dim('──────────────────────────────'))
+        console.log(green(bold('All done!')))
+        console.log()
+        console.log(bold('Summary:'))
+        console.log(`  Cards: ${cards.length} total, ${green(summary.cardsMoved + ' moved')}${summary.cardsMoved < cards.length ? ', ' + yellow((cards.length - summary.cardsMoved) + ' not moved') : ''}`)
+        console.log(`  PRs:   ${totalPrs} total, ${green(summary.merged + ' merged')}${summary.skipped ? ', ' + yellow(summary.skipped + ' skipped') : ''}${summary.failed ? ', ' + red(summary.failed + ' failed') : ''}`)
+        console.log()
+        console.log(dim('Links:'))
+        console.log(`  ${dim('flux:')} https://app.fluxcontrol.com.br/#/fluxo/b23ec9c8-8aeb-471a-8b2f-cd1af4f5e73e?view_mode=table`)
+        console.log(`  ${dim('jobs:')} theo merged --from=today --to=today --team=GRID`)
+
+        const everyCardMoved = cards.every(card => card.moved === true)
+        if (everyCardMoved) {
+          process.exit(0)
+        }
+      } else {
+        console.log(yellow('Merge operation not confirmed'))
       }
-    } else {
-      console.log(yellow('Merge operation not confirmed'))
-    }
 
-    if (options.refresh) {
+      if (!options.refresh) return
+
       console.log(blue('Refreshing pull request data...'))
       console.clear()
       if (options.confirm) {
         await sleep(1000)
       }
-      return this.actionWithFlux(options)
     }
   }
 
@@ -176,7 +177,6 @@ class PrMergeCommand {
       await approve({ currentBranch })
     }
 
-    // 1. Try Admin Merge first (faster, ignores checks)
     const mergeStatus = await merge({ admin: options.admin })
 
     if (mergeStatus === 'failed') {
@@ -217,9 +217,18 @@ class PrMergeCommand {
  * @param {boolean} options.admin
  */
 async function merge ({ admin }) {
+  const adminMerge = {
+    name: 'admin',
+    command: 'gh pr merge --admin --squash --delete-branch',
+    message: 'Trying admin merge',
+    failMessage: 'Admin merge failed',
+    successMessage: 'Admin merge completed',
+    mergeStatus: 'done'
+  }
   const mergeTypes = [
+    // admin skips failing checks and missing reviews, so it only runs when asked for
+    ...(admin ? [adminMerge] : []),
     {
-      priority: 1,
       name: 'normal',
       command: 'gh pr merge --squash --delete-branch',
       message: 'Trying normal merge',
@@ -228,26 +237,14 @@ async function merge ({ admin }) {
       mergeStatus: 'done'
     },
     {
-      priority: 2,
       name: 'auto',
       command: 'gh pr merge --squash --auto --delete-branch',
       message: 'Trying auto merge',
       failMessage: 'Auto merge failed',
       successMessage: 'Auto merge enabled',
       mergeStatus: 'pending'
-    },
-    {
-      priority: admin ? 0 : 3,
-      name: 'admin',
-      command: 'gh pr merge --admin --squash --delete-branch',
-      message: 'Trying admin merge',
-      failMessage: 'Admin merge failed',
-      successMessage: 'Admin merge completed',
-      mergeStatus: 'done'
     }
   ]
-
-  mergeTypes.sort((a, b) => a.priority - b.priority)
 
   for (const mergeType of mergeTypes) {
     console.log(blue(mergeType.message))
@@ -397,7 +394,7 @@ async function extractPrData (card, cardIndex, cardTotal) {
  * @param {number} cardTotal
  * @returns {Promise<{ merged: number; skipped: number; failed: number }>}
  */
-async function mergeCardPrs (card, options, cardIndex, cardTotal) {
+export async function mergeCardPrs (card, options, cardIndex, cardTotal) {
   const counters = { merged: 0, skipped: 0, failed: 0 }
 
   console.log()
@@ -412,16 +409,20 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
     const pullRequest = card.pullRequests[i]
     console.log(`  ${dim(`PR ${i + 1}/${card.pullRequests.length}:`)} ${blue(pullRequest.url)}`)
 
-    await githubFacade.rebasePullRequest({
+    const updated = await githubFacade.rebasePullRequest({
       owner: pullRequest.owner,
       repo: pullRequest.repo,
       number: pullRequest.number
-    }).then(() => {
-      console.log(dim('    Rebase ok'))
-      return undefined
-    }).catch(() => {
-      console.log(gray('    Rebase failed (ignored)'))
-    })
+    }).then(() => true, () => false)
+
+    // the new head commit has not been through CI yet and the admin merge below would skip it
+    if (updated) {
+      console.log(yellow('    Branch updated — waiting for CI on the new head, not merged this round'))
+      counters.skipped++
+      continue
+    }
+    // GitHub answers 422 when the branch is already up to date
+    console.log(gray('    Update branch failed (ignored)'))
 
     if (!pullRequest.$metadata.publish) {
       console.log(yellow('    Skipped — publish conditions not met'))
@@ -452,7 +453,8 @@ async function mergeCardPrs (card, options, cardIndex, cardTotal) {
 
       const job = await githubFacade.listWorkflowJobs({
         owner: pullRequest.owner,
-        repo: pullRequest.repo
+        repo: pullRequest.repo,
+        branch: pullRequest.$pull.baseRefName
       })
 
       await fluxClient.createCardComment({
@@ -627,19 +629,15 @@ async function approve ({ currentBranch }) {
   console.log(blue('Approving pull request'))
 
   // @ts-ignore
-  const { reviewDecision, reviews } = await $('gh pr view ' + currentBranch + ' --json reviewDecision,reviews', { json: true })
+  const { reviewDecision } = await $('gh pr view ' + currentBranch + ' --json reviewDecision', { json: true })
 
   if (reviewDecision === 'APPROVED') {
     console.log(green('Pull request already approved'))
     return
   }
 
-  const hasMyReview = reviews.some(review => review.author.login === 'LeoFalco' && review.state === 'APPROVED')
-
-  if (!hasMyReview) {
-    await $('gh pr review ' + currentBranch + ' --approve', { stdio: 'inherit', loading: false, reject: false })
-    console.log(green('Pull request approved'))
-  }
+  await $('gh pr review ' + currentBranch + ' --approve', { stdio: 'inherit', loading: false, reject: false })
+  console.log(green('Pull request approved'))
 }
 
 export default new PrMergeCommand()
