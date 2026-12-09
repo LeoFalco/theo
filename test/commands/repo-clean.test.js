@@ -85,12 +85,15 @@ test('listLocalBranches flags a branch that is behind its own remote', async () 
 
 test('pushRefs reports a branch updated on the remote after the fetch as rejected, not overwritten', async () => {
   const remote = mkdtempSync(join(tmpdir(), 'repo-clean-remote-'))
+  const colleague = mkdtempSync(join(tmpdir(), 'repo-clean-colleague-'))
   try {
     Bun.spawnSync(['git', 'init', '--bare', remote])
     git('remote', 'add', 'origin', remote)
     git('push', '-u', 'origin', 'feat', 'main')
-    // a colleague's push, made by url so origin/feat stays stale
-    git('push', '--force', remote, 'main:refs/heads/feat')
+    // a colleague's push from another clone: a push by url from this repo would update origin/feat too
+    Bun.spawnSync(['git', 'clone', '-q', remote, colleague])
+    const pushed = Bun.spawnSync(['git', 'push', '--force', 'origin', 'origin/main:refs/heads/feat'], { cwd: colleague })
+    if (pushed.exitCode !== 0) throw new Error(pushed.stderr.toString())
     git('branch', '-f', 'feat', 'feat~1')
     git('branch', 'fresh', 'main')
 
@@ -102,5 +105,6 @@ test('pushRefs reports a branch updated on the remote after the fetch as rejecte
     assert.equal(revParse('--git-dir', remote, 'rev-parse', 'feat'), revParse('rev-parse', 'main'))
   } finally {
     rmSync(remote, { recursive: true, force: true })
+    rmSync(colleague, { recursive: true, force: true })
   }
 })
