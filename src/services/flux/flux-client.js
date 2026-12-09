@@ -1,11 +1,4 @@
-import axios from 'axios'
-
-const client = axios.create({
-  baseURL: 'https://isengard.fluxcontrol.com.br/api/graphql',
-  headers: {
-    'Content-Type': 'application/json'
-  }
-})
+const FLUX_URL = 'https://isengard.fluxcontrol.com.br/api/graphql'
 
 export const STAGES = Object.freeze({
   PUBLISH: 'b15af340-425c-444f-8fc6-8187e2b3010b',
@@ -17,30 +10,39 @@ export const PIPES = Object.freeze({
   GRID_PROJECT: 'e1e2a518-ad83-4a3b-8fd6-3b42bd4d5151'
 })
 
-client.interceptors.request.use((config) => {
+export async function post (body) {
   if (!process.env.FLUX_TOKEN) throw new Error('FLUX_TOKEN não configurado. Defina FLUX_TOKEN no ~/.theo/.env (veja .env.example).')
-  config.headers.Authorization = process.env.FLUX_TOKEN
-  return config
-})
 
-// intercept errors and log graphql errors if exists
-client.interceptors.response.use(
-  response => {
-    if (response.data.errors) {
-      console.error('GraphQL Errors:', JSON.stringify(response.data.errors, null, 2))
-      throw new Error('Flux GraphQL error: ' + response.data.errors.map((error) => error.message).join('; '))
-    }
-    return response
-  },
-  error => {
-    if (error.response?.data?.errors) {
-      console.error('GraphQL Errors:', JSON.stringify(error.response.data.errors, null, 2))
-    } else {
-      console.error('Error:', error.message)
-    }
-    return Promise.reject(error)
+  const response = await fetch(FLUX_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': process.env.FLUX_TOKEN
+    },
+    body: JSON.stringify(body)
+  })
+
+  const text = await response.text()
+  let json
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // non-json body, e.g. a gateway error page: reported below through the status check
   }
-)
+
+  if (json?.errors) console.error('GraphQL Errors:', JSON.stringify(json.errors, null, 2))
+
+  if (!response.ok) {
+    const message = `Flux request failed with status ${response.status}: ${text}`
+    if (!json?.errors) console.error('Error:', message)
+    throw new Error(message)
+  }
+
+  // Flux answers HTTP 200 with an `errors` array when the query itself fails
+  if (json?.errors) throw new Error('Flux GraphQL error: ' + json.errors.map((error) => error.message).join('; '))
+
+  return json
+}
 
 class FluxClient {
   /**
@@ -56,7 +58,7 @@ class FluxClient {
    * @returns
    */
   async getUnopenedCards ({ stageId, skip = 0, take = 10, labelsIds = [], archived = false }) {
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'GetUnopenedCards',
       variables: {
         stageId,
@@ -102,11 +104,11 @@ class FluxClient {
       `
     })
 
-    return response.data.data.unopenedCards.items
+    return response.data.unopenedCards.items
   }
 
   async moveCardToStage ({ cardId, afterStageId, beforeStageId, nextCardId }) {
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'MoveCardAxisX',
       variables: {
         moveCardToStageArgs: {
@@ -126,11 +128,11 @@ class FluxClient {
       `
     })
 
-    return response.data.data
+    return response.data
   }
 
   async createCardComment ({ cardId, content }) {
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'CreateCardComment',
       variables: {
         input: {
@@ -148,11 +150,11 @@ class FluxClient {
       `
     })
 
-    return response.data.data.createCardComment
+    return response.data.createCardComment
   }
 
   async getCardFields ({ cardId }) {
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'GetStartFormFields',
       variables: {
         cardId
@@ -171,11 +173,11 @@ class FluxClient {
       `
     })
 
-    return response.data.data.card.fields
+    return response.data.card.fields
   }
 
   async archiveCard ({ cardId }) {
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'ArchiveCard',
       variables: {
         id: cardId
@@ -190,12 +192,12 @@ class FluxClient {
       `
     })
 
-    return response.data.data.archiveCard
+    return response.data.archiveCard
   }
 
   async getPipe ({ pipeId }) {
     console.log('Fetching pipe with ID:', pipeId)
-    const response = await client.post('', {
+    const response = await post({
       operationName: 'GetPipe',
       variables: {
         pipeId
@@ -214,7 +216,7 @@ class FluxClient {
       `
     })
 
-    return response.data.data.pipe
+    return response.data.pipe
   }
 }
 

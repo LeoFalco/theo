@@ -1,6 +1,5 @@
 import { EC2, StartInstancesCommand, DescribeInstancesCommand, waitUntilInstanceRunning, StopInstancesCommand, waitUntilInstanceStopped, DescribeSecurityGroupsCommand, ModifyInstanceAttributeCommand, AuthorizeSecurityGroupIngressCommand, RevokeSecurityGroupIngressCommand } from '@aws-sdk/client-ec2'
 import { fromIni } from '@aws-sdk/credential-providers'
-import axios from 'axios'
 import os from 'os'
 import { setTimeout } from 'timers/promises'
 
@@ -76,7 +75,9 @@ class EC2Facade {
   }
 
   async syncMySshIngress ({ instanceId }) {
-    const myIp = (await axios.get('https://checkip.amazonaws.com')).data.trim()
+    const ipResponse = await fetch('https://checkip.amazonaws.com')
+    if (!ipResponse.ok) throw new Error(`checkip.amazonaws.com failed with status ${ipResponse.status}`)
+    const myIp = (await ipResponse.text()).trim()
     const cidr = `${myIp}/32`
     const description = `${os.userInfo().username} @ ${os.hostname()}`
 

@@ -13,7 +13,7 @@ class PrOpenedCommand {
   install ({ program }) {
     program
       .command('open')
-      .description('list open pull requests')
+      .description('show the Flux effort estimate of the GRID project')
       .action(this.action.bind(this))
   }
 
@@ -100,10 +100,10 @@ class PrOpenedCommand {
         todoCards.push(...cards)
       }
 
-      stage.doingEstimation = cards.reduce((sum, card) => sum + card.doingEstimation || 0, 0)
+      stage.doingEstimation = cards.reduce((sum, card) => sum + (card.doingEstimation || 0), 0)
       stage.doingCount = cards.filter(card => card.doingEstimation > 0).length
 
-      stage.todoEstimation = cards.reduce((sum, card) => sum + card.todoEstimation || 0, 0)
+      stage.todoEstimation = cards.reduce((sum, card) => sum + (card.todoEstimation || 0), 0)
       stage.todoCount = cards.filter(card => card.todoEstimation > 0).length
 
       console.log('')
