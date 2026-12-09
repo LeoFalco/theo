@@ -34,7 +34,10 @@ and cleans up the local branch.
    running do not stop it, `--wait` below covers them.
 
 3. **Confirm with the user**: show the PR number, title, review decision and
-   check status, then ask before merging. The `--confirm` flag in the next
+   check status, then ask before merging. Ask through the agent's own
+   question tool when it has one (`AskUserQuestion` in Claude Code, or the
+   equivalent in another agent), so the user confirms by picking an option;
+   fall back to a plain question in the reply. The `--confirm` flag in the next
    step skips the command's own prompt, so this question is the only
    confirmation. A merge is not reversible: ask every time, even if the user
    approved an earlier merge in the same session.
