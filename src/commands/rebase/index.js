@@ -24,6 +24,10 @@ class RebaseCommand {
 
     const baseBranch = options.baseBranch || await resolveDefaultBranch()
 
+    // counted before any fetch: a branch just created from the base has 0 and must never be deleted as "merged"
+    const ownCommits = await $(`git rev-list --count HEAD --not ${baseBranch} origin/${baseBranch}`, { reject: false, returnProperty: 'all' })
+      .then((result) => result.success ? Number(result.stdout) : 0)
+
     await $('git fetch --prune')
 
     // avança a base local sem checkout; falha se não for fast-forward ou se a base for a branch atual
@@ -38,7 +42,7 @@ class RebaseCommand {
 
     await $(`git rebase ${baseBranch}`)
 
-    const isCurrentBranchAlreadyMerged = await $(`git branch --merged ${baseBranch}`)
+    const isCurrentBranchAlreadyMerged = ownCommits > 0 && await $(`git branch --merged ${baseBranch}`)
       .then((result) => {
         return result.split('\n')
           .map((branchName) => branchName.replace(/^\*\s*/, ''))

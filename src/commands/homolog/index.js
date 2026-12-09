@@ -39,7 +39,12 @@ class PreviewCommand {
     }
 
     // rebase homolog branch on top of default branch
-    await $(`git rebase ${defaultBranch}`)
+    const rebased = await $(`git rebase ${defaultBranch}`, { reject: false, returnProperty: 'all' })
+    if (!rebased.success) {
+      await $('git rebase --abort', { reject: false })
+      await $(`git checkout ${initialBranch}`)
+      throw new Error(`Could not rebase homolog onto ${defaultBranch}, nothing was pushed\n\n${rebased.stderr}`)
+    }
 
     const commitHashes = pendingCommits(await $(`git cherry homolog ${initialBranch}`))
 

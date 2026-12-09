@@ -1,4 +1,5 @@
 import { $ } from '../../core/exec.js'
+import { resolveDefaultBranch } from '../../core/default-branch.js'
 
 class RebaseCommand {
   install ({ program }) {
@@ -9,9 +10,14 @@ class RebaseCommand {
   }
 
   async action () {
+    const currentBranch = await $('git rev-parse --abbrev-ref HEAD')
+    const defaultBranch = await resolveDefaultBranch()
+    if (currentBranch === defaultBranch) {
+      throw new Error(`Refusing to amend and force-push the default branch ${defaultBranch}`)
+    }
+
     await $('git add -A')
     await $('git commit --amend --no-verify --no-edit')
-    const currentBranch = await $('git rev-parse --abbrev-ref HEAD')
     await $(`git push --force-with-lease --no-verify --set-upstream origin ${currentBranch}`)
   }
 }
