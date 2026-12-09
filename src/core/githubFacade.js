@@ -52,6 +52,15 @@ const GET_PULL_REQUESTS = `#graphql
                     oid
                   }
                 }
+                commits(last: 1) {
+                  nodes {
+                    commit {
+                      status {
+                        state
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -93,13 +102,14 @@ class GithubFacade {
    * @param {object} params
    * @param {string} params.owner
    * @param {string} params.repo
+   * @param {string} [params.branch]
    */
-  async listWorkflowJobs ({ owner, repo }) {
+  async listWorkflowJobs ({ owner, repo, branch = 'master' }) {
     return await getOctokit().rest.actions
       .listWorkflowRunsForRepo({
         owner,
         repo,
-        branch: 'master',
+        branch,
         per_page: 2,
         page: 1
       })

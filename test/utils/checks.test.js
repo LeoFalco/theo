@@ -41,6 +41,23 @@ test('should pass when there is no check', () => {
   assert.equal(isChecksInProgress(pull), false)
 })
 
+const withStatus = (state, checks = [check('lint', 'success')]) => ({ checks, commits: { nodes: [{ commit: { status: { state } } }] } })
+
+test('should not pass when a commit status failed', () => {
+  assert.equal(isChecksPassed(withStatus('FAILURE')), false)
+  assert.equal(isChecksPassed(withStatus('ERROR')), false)
+  assert.equal(isChecksInProgress(withStatus('FAILURE')), false)
+})
+
+test('should not pass and report progress when a commit status is pending', () => {
+  assert.equal(isChecksPassed(withStatus('PENDING')), false)
+  assert.equal(isChecksInProgress(withStatus('PENDING')), true)
+})
+
+test('should pass when the commit status succeeded', () => {
+  assert.equal(isChecksPassed(withStatus('SUCCESS', [])), true)
+})
+
 test('should ignore the PR Pattern check', () => {
   const pull = { checks: [check('lint', 'success'), check('PR Pattern', 'failure'), check('PR Pattern', null)] }
 

@@ -153,7 +153,8 @@ async function startPublishPooling (pulls) {
       if (pull.isPublishing === undefined || pull.isPublishing === true) {
         const job = await githubFacade.listWorkflowJobs({
           owner,
-          repo
+          repo,
+          branch: pull.baseRefName
         })
         pull.isPublishing = job ? job.status !== 'completed' : false
         pull.status = job?.status
@@ -191,7 +192,7 @@ async function fetchMasterJobUrls (pulls) {
   const jobUrls = {}
   for (const pull of uniqueByRepository(pulls)) {
     const { owner, repo } = pull.url.match(/https:\/\/github\.com\/(?<owner>.+?)\/(?<repo>.+?)\//)?.groups || {}
-    const job = await githubFacade.listWorkflowJobs({ owner, repo })
+    const job = await githubFacade.listWorkflowJobs({ owner, repo, branch: pull.baseRefName })
     if (job?.html_url) {
       jobUrls[repo] = job.html_url
     }

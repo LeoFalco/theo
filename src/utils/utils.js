@@ -5,7 +5,7 @@ import { parseISO } from 'date-fns/parseISO'
 const chalk = new Chalk()
 
 export function isReady (pull) {
-  return !pull.isDraft && !pull.labels.nodes.some((label) => label.name.toLowerCase().includes('wait'))
+  return !pull.isDraft && isNotWait(pull)
 }
 
 export function isApproved (pull) {
@@ -70,8 +70,13 @@ export function isNotWait (pull) {
   return !pull.labels.nodes.some((label) => label.name.toLowerCase().includes('wait'))
 }
 
+// check runs come from getChecks; commit statuses (external CI) only show up in the combined status of the head commit
+function commitStatusState (pull) {
+  return pull.commits?.nodes?.[0]?.commit?.status?.state
+}
+
 export function isChecksInProgress (pull) {
-  return pull.checks
+  return ['PENDING', 'EXPECTED'].includes(commitStatusState(pull)) || pull.checks
     .filter((check) => check.name !== 'PR Pattern')
     .some((check) => !check.conclusion || ['in_progress', 'queued', 'pending'].includes(check.conclusion))
 }
@@ -89,7 +94,8 @@ export function isChecksPassed (pull) {
     checksByName[name] = checksByName[name].filter((check) => ['success', 'skipped', 'neutral'].includes(check.conclusion))
   })
 
-  return Object.values(checksByName).every((checks) => checks.length > 0)
+  const status = commitStatusState(pull)
+  return (!status || status === 'SUCCESS') && Object.values(checksByName).every((checks) => checks.length > 0)
 }
 
 export const coloredBoolean = (param) => {
