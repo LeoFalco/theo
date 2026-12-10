@@ -63,8 +63,7 @@ class PrMergeCommand {
           $(`gh run list --branch ${currentBranch} --json databaseId,displayTitle,workflowName --status ${status}`, {
             json: true,
             loading: false
-          })
-        )
+          }))
       )
     ).flat()
 

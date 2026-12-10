@@ -91,10 +91,27 @@ export function isGitHubAction (title) {
 
 function isDevelopmentDep (title) {
   const devPatterns = [
-    'eslint', 'prettier', 'jest', 'mocha', 'chai', 'vitest',
-    'typescript', '@types/', 'lint', 'husky', 'commitlint',
-    'stylelint', '@typescript-eslint', 'webpack', 'vite',
-    'rollup', 'babel', 'postcss', 'tailwindcss', 'sass', 'nodemon'
+    'eslint',
+    'prettier',
+    'jest',
+    'mocha',
+    'chai',
+    'vitest',
+    'typescript',
+    '@types/',
+    'lint',
+    'husky',
+    'commitlint',
+    'stylelint',
+    '@typescript-eslint',
+    'webpack',
+    'vite',
+    'rollup',
+    'babel',
+    'postcss',
+    'tailwindcss',
+    'sass',
+    'nodemon'
   ]
   const lower = title.toLowerCase()
   return devPatterns.some(p => lower.includes(p))
@@ -106,8 +123,7 @@ function assessRisk (pr, ciStatus, onlyManifestFiles, commitMessage) {
   const isDev = isDevelopmentDep(pr.title)
   const ciPassing = ciStatus === 'passing'
   const isSecurityPr = pr.labels.some(l =>
-    l.name.toLowerCase().includes('security')
-  )
+    l.name.toLowerCase().includes('security'))
 
   if (bump === 'major') {
     const ciLabel = ciPassing ? 'CI passing' : ciStatus === 'failing' ? 'CI failing' : 'CI pending'

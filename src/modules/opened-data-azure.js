@@ -49,22 +49,38 @@ export async function listAllAzurePullRequests (command) {
 export async function fetchAzureOpenedPRs (remoteInfo, members = []) {
   const memberSet = toLowercaseSet(members)
   const pullRequests = (await listAllAzurePullRequests([
-    'az', 'repos', 'pr', 'list',
-    '--org', String(remoteInfo.organizationUrl),
-    '--project', String(remoteInfo.project),
-    '--repository', remoteInfo.repository,
-    '--status', 'active',
-    '--query', LIST_QUERY,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'list',
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--project',
+    String(remoteInfo.project),
+    '--repository',
+    remoteInfo.repository,
+    '--status',
+    'active',
+    '--query',
+    LIST_QUERY,
+    '--output',
+    'json'
   ])).filter(({ createdBy = {} }) => memberSet.size === 0
     || isMemberOfTeam(createdBy.uniqueName || createdBy.displayName, createdBy.displayName, memberSet))
 
   const details = await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
     const policyEvaluations = await runAzureCommand([
-      'az', 'repos', 'pr', 'policy', 'list',
-      '--id', String(pullRequest.pullRequestId),
-      '--org', String(remoteInfo.organizationUrl),
-      '--output', 'json'
+      'az',
+      'repos',
+      'pr',
+      'policy',
+      'list',
+      '--id',
+      String(pullRequest.pullRequestId),
+      '--org',
+      String(remoteInfo.organizationUrl),
+      '--output',
+      'json'
     ], { fallback: [] })
 
     return { ...pullRequest, policyEvaluations }

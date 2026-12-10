@@ -110,11 +110,18 @@ async function fetchAzureTeams (source) {
   if (!organizationUrl || !project) return []
 
   const teams = await runAzureCommand([
-    'az', 'devops', 'team', 'list',
-    '--org', organizationUrl,
-    '--project', project,
-    '--query', '[].{name:name,id:id}',
-    '--output', 'json'
+    'az',
+    'devops',
+    'team',
+    'list',
+    '--org',
+    organizationUrl,
+    '--project',
+    project,
+    '--query',
+    '[].{name:name,id:id}',
+    '--output',
+    'json'
   ])
 
   return (teams || [])
@@ -133,12 +140,20 @@ async function fetchAzureTeamMembers (source, teamName) {
   if (!organizationUrl || !project || !teamName) return []
 
   const members = await runAzureCommand([
-    'az', 'devops', 'team', 'list-member',
-    '--org', organizationUrl,
-    '--project', project,
-    '--team', teamName,
-    '--query', '[].{uniqueName:identity.uniqueName,displayName:identity.displayName}',
-    '--output', 'json'
+    'az',
+    'devops',
+    'team',
+    'list-member',
+    '--org',
+    organizationUrl,
+    '--project',
+    project,
+    '--team',
+    teamName,
+    '--query',
+    '[].{uniqueName:identity.uniqueName,displayName:identity.displayName}',
+    '--output',
+    'json'
   ])
 
   return (members || [])
