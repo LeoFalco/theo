@@ -157,6 +157,7 @@ const DEPENDABOT_PRS_QUERY = `
         ... on PullRequest {
           number
           title
+          headRefOid
           repository { name isFork }
           labels(first: 20) { nodes { name } }
           files(first: 100) { nodes { path } }
@@ -215,21 +216,24 @@ export function getCiStatus (pr) {
   return { status: 'pending', failures: [] }
 }
 
-async function approvePr (owner, repoName, prNumber) {
+async function approvePr (owner, repoName, prNumber, sha) {
   await getOctokit().rest.pulls.createReview({
     owner,
     repo: repoName,
     pull_number: prNumber,
+    commit_id: sha,
     event: 'APPROVE',
     body: '✅ Auto-approved by theo dependabot merge (low risk)'
   })
 }
 
-async function mergePr (owner, repoName, prNumber) {
+// O sha é o head cujo CI foi lido: se o Dependabot fez rebase depois, o GitHub responde 409.
+export async function mergePr (owner, repoName, prNumber, sha) {
   await getOctokit().rest.pulls.merge({
     owner,
     repo: repoName,
     pull_number: prNumber,
+    sha,
     merge_method: 'squash'
   })
 }
@@ -267,6 +271,7 @@ async function scanPrs (searchQuery, { skipForks }) {
         repo: repoName,
         pr: pr.number,
         title: pr.title,
+        headRefOid: pr.headRefOid,
         ...assessment,
         ci: ci.status
       }
@@ -357,8 +362,8 @@ export async function mergeAction (options) {
   for (const entry of selected) {
     const spinner = ora({ text: `${entry.repo}#${entry.pr} — approving and merging` }).start()
     try {
-      await approvePr(owner, entry.repo, entry.pr)
-      await mergePr(owner, entry.repo, entry.pr)
+      await approvePr(owner, entry.repo, entry.pr, entry.headRefOid)
+      await mergePr(owner, entry.repo, entry.pr, entry.headRefOid)
       spinner.succeed(`${entry.repo}#${entry.pr} — approved and merged`)
       summary.merged.push(entry)
     } catch (err) {

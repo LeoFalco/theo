@@ -3,7 +3,7 @@ import { $ } from '../../core/exec.js'
 import { info } from '../../core/patch-console-log.js'
 
 export async function rebaseAction (options) {
-  const allPrs = await $('gh pr list --json number,author', { json: true })
+  const allPrs = await $('gh pr list --limit 1000 --json number,author', { json: true })
   const prs = allPrs.filter(pr => {
     const author = pr.author.login.toLowerCase()
     return author.includes('dependabot') || author.includes('renovate')
