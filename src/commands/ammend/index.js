@@ -16,6 +16,12 @@ class RebaseCommand {
       throw new Error(`Refusing to amend and force-push the default branch ${defaultBranch}`)
     }
 
+    // on a branch fresh from the default one, HEAD is someone else's commit
+    const ownCommits = await $(['git', 'rev-list', '--count', `origin/${defaultBranch}..HEAD`])
+    if (Number(ownCommits) === 0) {
+      throw new Error(`No commit of ${currentBranch} to amend, commit first`)
+    }
+
     await $('git add -A')
     await $('git commit --amend --no-verify --no-edit')
     await $(`git push --force-with-lease --no-verify --set-upstream origin ${currentBranch}`)
