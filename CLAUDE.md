@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`theo` is an ESM CLI toolkit (`theo` binary) for developer workflows, running on [Bun](https://bun.sh) only (no Node compatibility is kept). It automates Git operations, GitHub PR management, and integration with the Flux project management tool.
+`theo` is an ESM CLI toolkit (`theo` binary) for developer workflows, running on [Bun](https://bun.sh) only (no Node compatibility is kept). It automates Git operations and GitHub / Azure DevOps PR management.
 
 ## Commands
 
@@ -26,18 +26,14 @@ Commands live in `src/commands/<name>/index.js`. Each must export a default obje
 ### Core Utilities
 
 - **`src/core/exec.js`** — The `$()` helper runs commands through `Bun.spawn` (no shell). It accepts either a command string or an already split `[file, ...args]` array. The string form goes through `parseCommandString`, which splits on spaces and turns `\ ` into a space inside the token (same rules as execa's, which it replaced), so any argument that may hold a filesystem path must be passed with the array form. Key options: `json: true` parses stdout as JSON, `returnProperty: 'all'` returns `{ exitCode, success, stdout, stderr }`, `reject: false` prevents throwing on non-zero exit, `loading: false` suppresses the spinner.
-- **`src/core/githubFacade.js`** — Octokit-based GitHub GraphQL + REST client. Handles PR queries (with checks, reviews, labels), branch comparison, and PR updates (rebase/update branch).
+- **`src/core/githubFacade.js`** — Octokit-based GitHub GraphQL + REST client. Handles PR queries (with checks, reviews, labels) and workflow runs.
 - **`src/core/constants.js`** — Team member lists organized by team (CMMS, FSM, QUALITY). Adding/removing members here affects all commands that filter by team.
 - **`src/core/env.js`** — Exports config read from `process.env`. It loads no file itself: the values come from the `--env-file=~/.theo/.env` that the `theo` alias passes to Bun. `GITHUB_ORG` is the GitHub organization queried by `repos`, `opened` and `merged`; it has no default, so use `requireGithubOrg()` at call sites to fail with an actionable message when it is unset. See `.env.example`.
 - **`src/core/patch-console-log.js`** — Provides `error`, `info`, `warn` helpers with colored prefixes.
 
-### Services
-
-- **`src/services/flux/flux-client.js`** — GraphQL client for the Flux project management API. Exports `fluxClient` singleton and `STAGES` / `PIPES` constants with hardcoded UUIDs for kanban stages.
-
 ### Key Commands
 
-- **`merge`** — Core command. Without `--flux`: merges the current branch's PR using `gh pr merge` with fallback strategies (normal → auto; with `--admin`, admin is tried first). The admin merge skips failing checks and missing reviews, so it never runs unless asked for. With `--flux`: fetches cards from the Flux "PUBLISH" stage, shows their PRs with readiness checks, merges them, and moves cards to "MERGED" stage.
+- **`merge`** — Core command. Merges the current branch's PR using `gh pr merge` with fallback strategies (normal → auto; with `--admin`, admin is tried first). The admin merge skips failing checks and missing reviews, so it never runs unless asked for.
 - **`rebase`** — Rebases current branch on the default branch; optionally force-pushes (`-p`).
 - **`pr view [id]`** — Shows a pull request, by number or, without the argument, the one of the current branch. Detects the forge from the `origin` url (`src/commands/pr/remote.js`): GitHub is delegated to `gh pr view`, Azure DevOps is queried through `az repos pr list` (by branch) or `az repos pr show` (by id) and rendered locally. Azure ids are unique per organization, not per repository, so the by-id path takes the repository from the payload to build the url.
 - **`pr approve [id]`** — Approves a pull request, by number or, without the argument, the one of the current branch. GitHub is delegated to `gh pr review --approve`, Azure DevOps to `az repos pr set-vote --vote approve`. On Azure a branch with more than one active pull request is an error asking for the number.
@@ -67,4 +63,4 @@ The CLI runs on Linux, macOS and Windows, and CI exercises all three. Keep it th
 
 ## External Dependencies
 
-The tool requires `gh` (GitHub CLI) authenticated via `gh auth login` and Git to be available in PATH. The Flux integration reads its JWT token from `FLUX_TOKEN` in `.env`. Commands that touch Azure DevOps repositories additionally require the Azure CLI (`az`) with the `azure-devops` extension, authenticated via `az login`.
+The tool requires `gh` (GitHub CLI) authenticated via `gh auth login` and Git to be available in PATH. Commands that touch Azure DevOps repositories additionally require the Azure CLI (`az`) with the `azure-devops` extension, authenticated via `az login`.

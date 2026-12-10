@@ -15,16 +15,3 @@ export function requireGithubOrg () {
 
   return GITHUB_ORG
 }
-
-export const GOOGLE_CHAT_WEBHOOK_URL = process.env.GOOGLE_CHAT_WEBHOOK_URL
-
-/**
- * @returns {string}
- */
-export function requireGoogleChatWebhookUrl () {
-  if (!GOOGLE_CHAT_WEBHOOK_URL) {
-    throw new Error('GOOGLE_CHAT_WEBHOOK_URL não configurada. Defina GOOGLE_CHAT_WEBHOOK_URL no arquivo .env na raiz do projeto (veja .env.example).')
-  }
-
-  return GOOGLE_CHAT_WEBHOOK_URL
-}
