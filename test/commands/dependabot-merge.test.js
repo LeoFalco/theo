@@ -1,6 +1,7 @@
 import { test } from 'bun:test'
 import assert from 'node:assert'
-import { getCiStatus, isGitHubAction, isManifestFile, parseVersionBump } from '../../src/commands/dependabot/merge.js'
+import { getOctokit } from '../../src/core/octokit.js'
+import { getCiStatus, isGitHubAction, isManifestFile, mergePr, parseVersionBump } from '../../src/commands/dependabot/merge.js'
 
 const pr = (contexts) => ({ lastCommit: { nodes: [{ commit: { statusCheckRollup: contexts && { contexts: { nodes: contexts } } } }] } })
 const run = (conclusion, extra) => ({ __typename: 'CheckRun', name: 'build', conclusion, title: null, summary: null, ...extra })
@@ -65,4 +66,21 @@ test('isManifestFile reconhece os arquivos de projeto Python com uv', () => {
   assert.strictEqual(isManifestFile('whatsapp-mcp-server/uv.lock'), true)
   assert.strictEqual(isManifestFile('whatsapp-mcp-server/pyproject.toml'), true)
   assert.strictEqual(isManifestFile('src/index.js'), false)
+})
+
+test('mergePr fixa o sha cujo CI foi lido', async () => {
+  process.env.GH_TOKEN ||= 'test'
+  const { hook } = getOctokit()
+  let sent
+  const capture = (_request, options) => {
+    sent = options
+    return { data: {} }
+  }
+  hook.wrap('request', capture)
+  try {
+    await mergePr('org', 'repo', 7, 'abc123')
+    assert.strictEqual(sent.sha, 'abc123')
+  } finally {
+    hook.remove('request', capture)
+  }
 })
