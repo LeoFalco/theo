@@ -5,13 +5,10 @@ import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
 import { error, info, warn } from '../../core/patch-console-log.js'
 import { findCurrentWorkTree, listWorkTrees } from '../../core/worktrees.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
+import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 
 const { bold, cyan, dim, green, red, yellow } = chalk
-
-/** Branches that are never rebased, force-pushed or deleted, on top of the default and base branches. */
-const LEGACY_PROTECTED_BRANCHES = ['homolog', 'preview', 'staging', 'wiki/master']
 
 /** How many read-only `git` processes run at the same time. */
 const GIT_CONCURRENCY = 8
@@ -20,6 +17,9 @@ const GIT_CONCURRENCY = 8
 /** @typedef {ReturnType<typeof resolvePushMode>} PushMode */
 /** @typedef {{ name: string, commits: number, push: PushMode }} RebaseItem */
 /** @typedef {{ rebase: RebaseItem[], delete: string[], worktrees: WorkTree[] }} Plan */
+
+/** Devolvido por countUnmergedCommits quando a branch não tem nenhum commit fora da base: não é mergeada nem rebaseada. */
+export const NO_OWN_COMMITS = -1
 
 class RepoCleanCommand {
   /**
@@ -55,7 +55,8 @@ class RepoCleanCommand {
     const defaultBranch = await resolveDefaultBranch()
     const baseBranch = options.baseBranch || (await remoteBranchExists('develop') ? 'develop' : defaultBranch)
 
-    const protectedBranches = new Set([defaultBranch, baseBranch, ...LEGACY_PROTECTED_BRANCHES])
+    const isProtected = (/** @type {string} */ branch) => branch === defaultBranch || branch === baseBranch || isProtectedBranch(branch)
+    const userEmail = await $('git config user.email', { disableLog: true, loading: false, reject: false }) || ''
 
     const workTrees = await listWorkTrees()
     const workTreeBranches = new Set(workTrees.map((w) => w.branch).filter(Boolean))
@@ -73,12 +74,13 @@ class RepoCleanCommand {
     }
 
     const candidates = await listLocalBranches()
-      .then((branches) => branches.filter((branch) => !protectedBranches.has(branch.name)))
+      .then((branches) => branches.filter((branch) => !isProtected(branch.name)))
       // Branches presas em outra worktree não podem ser checked out aqui. A worktree
       // atual é a exceção: sua branch é rebaseada como qualquer outra.
       .then((branches) => branches.filter((branch) => !workTreeBranches.has(branch.name) || branch.name === currentBranchName))
 
-    const unmergedCounts = await mapWithConcurrency(candidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(branch.name, baseBranch))
+    const baseFirstParents = await listFirstParents(baseBranch)
+    const unmergedCounts = await mapWithConcurrency(candidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(branch.name, baseBranch, baseFirstParents))
 
     /** @type {Plan} */
     const plan = { rebase: [], delete: [], worktrees: currentWorkTree ? workTrees.filter((w) => !w.isMain && w !== currentWorkTree) : [] }
@@ -94,11 +96,16 @@ class RepoCleanCommand {
         warn(`${branch.name}: não foi possível comparar com ${baseBranch} — branch mantida como estava`)
         continue
       }
-      if (commits === 0) {
+      // Sem commit próprio, só o upstream `gone` separa uma branch mergeada por fast-forward de uma recém-criada.
+      if (commits === NO_OWN_COMMITS && !branch.gone) {
+        info(`${branch.name}: nenhum commit fora de ${baseBranch} — branch mantida como estava`)
+        continue
+      }
+      if (commits === 0 || commits === NO_OWN_COMMITS) {
         plan.delete.push(branch.name)
         continue
       }
-      plan.rebase.push({ name: branch.name, commits, push: resolvePushMode(branch) })
+      plan.rebase.push({ name: branch.name, commits, push: resolvePushMode(branch, userEmail) })
     }
 
     if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
@@ -134,6 +141,10 @@ class RepoCleanCommand {
         info(`${item.name}: rebaseada em ${baseBranch}; push pulado porque a branch remota foi deletada`)
         continue
       }
+      if (item.push === 'foreign') {
+        info(`${item.name}: rebaseada em ${baseBranch}; push pulado porque o último commit é de outra pessoa`)
+        continue
+      }
 
       toPush.push(item)
     }
@@ -165,10 +176,11 @@ class RepoCleanCommand {
       }
       if (!workTree.branch) continue
       workTreeBranches.delete(workTree.branch)
-      if (protectedBranches.has(workTree.branch)) continue
-      if (await countUnmergedCommits(workTree.branch, baseBranch) === 0) {
+      if (isProtected(workTree.branch)) continue
+      const commits = await countUnmergedCommits(workTree.branch, baseBranch, baseFirstParents)
+      if (commits === 0) {
         plan.delete.push(workTree.branch)
-      } else {
+      } else if (commits !== NO_OWN_COMMITS) {
         warn(`${workTree.branch}: estava presa em uma worktree e não foi rebaseada — rode repo clean de novo`)
       }
     }
@@ -194,8 +206,9 @@ class RepoCleanCommand {
     // `git branch -r --merged` não enxerga squash merge: o commit da branch nunca entra na base.
     const remoteCandidates = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'], { disableLog: true, loading: false })
       .then((output) => output.split('\n'))
-      .then((branches) => branches.filter((branch) => branch !== '' && branch !== 'HEAD' && !protectedBranches.has(branch)))
-    const remoteUnmergedCounts = await mapWithConcurrency(remoteCandidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(`origin/${branch}`, `origin/${baseBranch}`))
+      .then((branches) => branches.filter((branch) => branch !== '' && branch !== 'HEAD' && !isProtected(branch)))
+    const remoteFirstParents = await listFirstParents(`origin/${baseBranch}`)
+    const remoteUnmergedCounts = await mapWithConcurrency(remoteCandidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(`origin/${branch}`, `origin/${baseBranch}`, remoteFirstParents))
     const mergedOnRemoteBranches = remoteCandidates.filter((_, index) => remoteUnmergedCounts[index] === 0)
 
     if (mergedOnRemoteBranches.length === 0) {
@@ -328,11 +341,15 @@ async function updateBaseBranch ({ baseBranch, baseWorkTree, currentBranchName }
  * Decide o que fazer com o push depois do rebase.
  * Uma branch cujo upstream sumiu (`gone`) foi deletada no remote de propósito — recriá-la
  * ressuscitaria uma branch já mergeada, então o push é pulado.
- * @param {{ name: string, gone: boolean, remoteExists: boolean }} branch
- * @returns {'skip' | 'create' | 'update'}
+ * Se o último commit é de outra pessoa, o force-push é dela (como no `theo rebase -p`): só rebaseia local.
+ * @param {{ name: string, gone: boolean, remoteExists: boolean, author: string }} branch
+ * @param {string} userEmail
+ * @returns {'skip' | 'foreign' | 'create' | 'update'}
  */
-function resolvePushMode (branch) {
+function resolvePushMode (branch, userEmail) {
   if (branch.gone) return 'skip'
+  // Sem user.email não dá para saber de quem é a branch: na dúvida, não faz push (como o `theo rebase -p`).
+  if (!userEmail || branch.author !== userEmail) return 'foreign'
   return branch.remoteExists ? 'update' : 'create'
 }
 
@@ -341,7 +358,8 @@ function printPlan ({ plan, baseBranch, defaultBranch }) {
   const groups = [
     { title: 'Rebase + force-push', items: plan.rebase.filter((i) => i.push === 'update'), color: cyan },
     { title: 'Rebase + push (cria a branch remota)', items: plan.rebase.filter((i) => i.push === 'create'), color: green },
-    { title: 'Rebase local, sem push (branch remota foi deletada)', items: plan.rebase.filter((i) => i.push === 'skip'), color: yellow }
+    { title: 'Rebase local, sem push (branch remota foi deletada)', items: plan.rebase.filter((i) => i.push === 'skip'), color: yellow },
+    { title: 'Rebase local, sem push (último commit de outra pessoa)', items: plan.rebase.filter((i) => i.push === 'foreign'), color: yellow }
   ]
 
   console.log('')
@@ -419,10 +437,10 @@ async function remoteBranchExists (branch) {
 
 /**
  * Lista as branches locais com o estado do upstream de cada uma.
- * @returns {Promise<Array<{ name: string, upstream: string | null, gone: boolean, behind: boolean, remoteExists: boolean }>>}
+ * @returns {Promise<Array<{ name: string, upstream: string | null, gone: boolean, behind: boolean, remoteExists: boolean, author: string }>>}
  */
 export async function listLocalBranches () {
-  const output = await $('git for-each-ref --format=%(refname:short)%09%(upstream:short)%09%(upstream:track) refs/heads', { disableLog: true, loading: false })
+  const output = await $('git for-each-ref --format=%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(authoremail) refs/heads', { disableLog: true, loading: false })
   if (typeof output !== 'string' || output === '') return []
 
   // Uma chamada para todas as branches remotas em vez de um `git rev-parse` por branch local.
@@ -430,12 +448,13 @@ export async function listLocalBranches () {
   const remoteBranches = new Set(typeof remoteOutput === 'string' ? remoteOutput.split('\n') : [])
 
   const branches = output.split('\n').filter(Boolean).map((line) => {
-    const [name, upstream, track] = line.split('\t')
+    const [name, upstream, track, author] = line.split('\t')
     return {
       name,
       upstream: upstream || null,
       gone: (track || '').includes('gone'),
-      remoteExists: remoteBranches.has(name)
+      remoteExists: remoteBranches.has(name),
+      author: (author || '').replace(/^<|>$/g, '')
     }
   })
 
@@ -458,10 +477,22 @@ export async function listLocalBranches () {
  * como um commit único, criado com `git commit-tree` (objeto solto, nenhuma ref muda).
  * @param {string} branch
  * @param {string} baseBranch
- * @returns {Promise<number | null>} null quando o git falha: quem chama nunca deve tratar isso como mergeada
+ * @returns {Promise<number | null>} null quando o git falha: quem chama nunca deve tratar isso como mergeada.
+ * Ponta já alcançável pela base: se está na cadeia de first-parent, a branch nasceu ali e não tem
+ * commit próprio (NO_OWN_COMMITS); fora dela, entrou por um merge commit (0, mergeada).
+ * Limite: uma branch mergeada por fast-forward também fica na cadeia de first-parent e cai em NO_OWN_COMMITS.
+ * @param {Set<string>} [baseFirstParents] cadeia de first-parent da base, para não recalcular por branch
  */
-export async function countUnmergedCommits (branch, baseBranch) {
+export async function countUnmergedCommits (branch, baseBranch, baseFirstParents) {
   const quiet = { disableLog: true, loading: false, reject: false, returnProperty: /** @type {const} */ ('all') }
+  const ahead = await $(['git', 'rev-list', '--count', `${baseBranch}..${branch}`], quiet)
+  if (!ahead.success) return null
+  if (Number(ahead.stdout) === 0) {
+    const tip = await $(['git', 'rev-parse', `${branch}^{commit}`], quiet)
+    if (!tip.success) return null
+    const firstParents = baseFirstParents || await listFirstParents(baseBranch)
+    return firstParents.has(tip.stdout.trim()) ? NO_OWN_COMMITS : 0
+  }
   const cherry = await $(['git', 'cherry', baseBranch, branch], quiet)
   if (!cherry.success) return null
   const unmerged = cherry.stdout.split('\n').filter((line) => line.startsWith('+')).length
@@ -474,6 +505,16 @@ export async function countUnmergedCommits (branch, baseBranch) {
   if (!squashed.success) return unmerged
   const squashedCherry = await $(['git', 'cherry', baseBranch, squashed.stdout.trim()], quiet)
   return squashedCherry.success && squashedCherry.stdout.trim().startsWith('-') ? 0 : unmerged
+}
+
+/**
+ * Commits da cadeia de first-parent de `ref`: a própria linha da base, sem o que entrou por merge.
+ * @param {string} ref
+ * @returns {Promise<Set<string>>}
+ */
+export async function listFirstParents (ref) {
+  const output = await $(['git', 'rev-list', '--first-parent', ref], { disableLog: true, loading: false, reject: false })
+  return new Set(typeof output === 'string' ? output.split('\n') : [])
 }
 
 export default new RepoCleanCommand()

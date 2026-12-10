@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'bun:test'
-import { countUnmergedCommits, listLocalBranches, pushRefs } from '../../src/commands/repo-clean/index.js'
+import { NO_OWN_COMMITS, countUnmergedCommits, listFirstParents, listLocalBranches, pushRefs } from '../../src/commands/repo-clean/index.js'
+import { isProtectedBranch } from '../../src/core/default-branch.js'
 
 const originalCwd = process.cwd()
 let dir = ''
@@ -59,6 +60,22 @@ test('countUnmergedCommits keeps a branch with commits after the squash merge', 
   assert.equal(await countUnmergedCommits('feat', 'main'), 3)
 })
 
+test('countUnmergedCommits never treats a branch without commits of its own as merged', async () => {
+  commitFile('second.txt')
+  git('branch', 'old', 'HEAD~1')
+  git('branch', 'fresh')
+  commitFile('later.txt')
+  assert.equal(await countUnmergedCommits('fresh', 'main'), NO_OWN_COMMITS)
+  assert.equal(await countUnmergedCommits('old', 'main'), NO_OWN_COMMITS)
+})
+
+test('countUnmergedCommits treats a branch merged with a merge commit as merged', async () => {
+  git('branch', 'fresh')
+  git('merge', '--no-ff', '-m', 'merge feat', 'feat')
+  assert.equal(await countUnmergedCommits('feat', 'main'), 0)
+  assert.equal(await countUnmergedCommits('fresh', 'main', await listFirstParents('main')), NO_OWN_COMMITS)
+})
+
 test('countUnmergedCommits returns null when git fails, never 0', async () => {
   assert.equal(await countUnmergedCommits('missing', 'main'), null)
 })
@@ -78,6 +95,7 @@ test('listLocalBranches flags a branch that is behind its own remote', async () 
     assert.equal(branches.find((b) => b.name === 'feat')?.behind, true)
     assert.equal(branches.find((b) => b.name === 'no-upstream')?.behind, true)
     assert.equal(branches.find((b) => b.name === 'main')?.behind, false)
+    assert.equal(branches.find((b) => b.name === 'feat')?.author, 't@t')
   } finally {
     rmSync(remote, { recursive: true, force: true })
   }
@@ -107,4 +125,11 @@ test('pushRefs reports a branch updated on the remote after the fetch as rejecte
     rmSync(remote, { recursive: true, force: true })
     rmSync(colleague, { recursive: true, force: true })
   }
+})
+
+test('isProtectedBranch covers the shared branches and wiki/, not feature branches', () => {
+  for (const branch of ['main', 'master', 'develop', 'qa', 'production', 'staging', 'homolog', 'preview', 'development', 'wiki/master']) {
+    assert.equal(isProtectedBranch(branch), true, branch)
+  }
+  assert.equal(isProtectedBranch('feat/qa'), false)
 })
