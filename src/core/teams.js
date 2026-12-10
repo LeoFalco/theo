@@ -151,7 +151,7 @@ async function fetchAzureTeamMembers (source, teamName) {
  * @param {string | undefined} stdout
  * @returns {Array<any>}
  */
-function parseJsonArray (stdout) {
+export function parseJsonArray (stdout) {
   if (!stdout) return []
   try {
     const parsed = JSON.parse(stdout)

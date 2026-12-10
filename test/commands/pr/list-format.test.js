@@ -113,11 +113,11 @@ test('should ignore inactive labels', () => {
   assert.equal(formatLabels([{ name: 'bug', active: true }, { name: 'old', active: false }]), 'bug')
 })
 
-test('should format the age in whole days', () => {
+test('should format the age in whole days, counting a fresh pull request as one day like `theo opened`', () => {
   const now = new Date('2026-08-28T12:00:00Z')
 
   assert.equal(formatAge('2026-08-25T12:00:00Z', now), '3d')
-  assert.equal(formatAge('2026-08-28T11:00:00Z', now), '0d')
+  assert.equal(formatAge('2026-08-28T11:00:00Z', now), '1d')
   assert.equal(formatAge(undefined, now), '')
   assert.equal(formatAge('not a date', now), '')
 })

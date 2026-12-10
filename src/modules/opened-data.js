@@ -4,7 +4,7 @@ import { format } from 'date-fns/format'
 import { QUALITY_TEAM } from '../core/constants.js'
 import { requireGithubOrg } from '../core/env.js'
 import { githubFacade } from '../core/githubFacade.js'
-import { authorLabel, calcAge, hasPublishLabel, isApproved, isChecksPassed, isChecksInProgress, isMergeable, isNotFreelance, isNotWait, isQualityOk, isReady, isRejected } from '../utils/utils.js'
+import { buildMemberStats, calcAge, hasPublishLabel, isApproved, isChecksPassed, isChecksInProgress, isMergeable, isNotFreelance, isNotWait, isQualityOk, isReady, isRejected } from '../utils/utils.js'
 
 export async function fetchOpenedPRs (team, members) {
   const assignees = members
@@ -44,28 +44,10 @@ export async function fetchOpenedPRs (team, members) {
         pull.ready = ready
         pull.quality = quality
         pull.age = age
-
-        const teamReviewers = members.filter((login) => login !== pull.author?.login)
-        const approvedReviewers = pull.reviews.nodes.filter((/** @type {{ state: string; }} */ review) => review.state === 'APPROVED').map((/** @type {{ author: { login: any; }; }} */ review) => review.author?.login)
-        const missingReviewers = teamReviewers.filter((login) => !approvedReviewers.includes(login))
-        pull.missingReviewers = missingReviewers
         return pull
       })
       .sort((a, b) => b.score - a.score)
   })
 
-  const grouped = Object.groupBy(pulls, (pull) => pull.author?.login ?? 'unknown')
-  const memberStats = Object.entries(grouped)
-    .map(([author, memberPulls]) => ({
-      author: authorLabel(memberPulls[0].author) || author,
-      count: memberPulls.length,
-      oldestAge: Math.max(...memberPulls.map((p) => p.age ?? 0))
-    }))
-    .sort((a, b) => b.count - a.count)
-
-  const totalPrs = pulls.length
-  const ages = pulls.map((p) => p.age ?? 0)
-  const avgAge = totalPrs > 0 ? Math.round(ages.reduce((a, b) => a + b, 0) / totalPrs) : 0
-
-  return { pulls, memberStats, totalPrs, avgAge }
+  return { pulls, memberStats: buildMemberStats(pulls) }
 }

@@ -174,6 +174,7 @@ async function viewAzurePullRequest ({ remoteInfo, branch, options }) {
     '--repository', remoteInfo.repository,
     '--source-branch', branch,
     '--status', options.status,
+    '--query', `[].${SHOW_QUERY}`,
     '--output', 'json'
   ])
 

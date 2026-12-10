@@ -1,9 +1,10 @@
 // @ts-check
 
 import { getOctokit } from './octokit.js'
-import chalk from 'chalk'
+import { mapWithConcurrency } from '../utils/concurrency.js'
 
-const { red } = chalk
+// GitHub's secondary rate limit allows ~100 concurrent requests
+const CONCURRENCY = 8
 
 const GET_PULL_REQUESTS = `#graphql
       query listPullRequests($organization: String!, $repository: String!, $number: Int!) {
@@ -34,12 +35,12 @@ const GET_PULL_REQUESTS = `#graphql
                     name
                   }
                 }
-                labels(first: 5, orderBy: { field: NAME, direction: ASC }) {
+                labels(first: 100) {
                   nodes {
                     name
                   }
                 }
-                reviews(first: 10, states: [APPROVED, CHANGES_REQUESTED]) {
+                reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED]) {
                   nodes {
                     state
                     author {
@@ -142,28 +143,23 @@ class GithubFacade {
 
     const results = await Promise.all(
       params.assignees.map(async (assignee) => {
-        try {
-          const searchQuery = state === 'merged'
-            ? `is:pr org:${params.organization} is:${state} merged:${params.from}..${params.to} sort:merged-desc author:${assignee}`
-            : `is:pr org:${params.organization} is:${state} created:${params.from}..${params.to} sort:created-desc author:${assignee}`
-          console.log(`Query [${assignee}]:`, searchQuery)
-          const data = await getOctokit().graphql.paginate(LIST_PRS_V2, {
-            searchQuery
-          })
+        const searchQuery = state === 'merged'
+          ? `is:pr org:${params.organization} is:${state} merged:${params.from}..${params.to} sort:merged-desc author:${assignee}`
+          : `is:pr org:${params.organization} is:${state} created:${params.from}..${params.to} sort:created-desc author:${assignee}`
+        console.log(`Query [${assignee}]:`, searchQuery)
+        const data = await getOctokit().graphql.paginate(LIST_PRS_V2, {
+          searchQuery
+        })
 
-          console.log(`${assignee}: ${data.search.issueCount} pull requests encontrados`)
+        console.log(`${assignee}: ${data.search.issueCount} pull requests encontrados`)
 
-          return data.search.nodes.map((pr) => ({
-            number: pr.url.split('/').pop(),
-            repo: pr.repository.name,
-            url: pr.url,
-            mergedAt: pr.mergedAt,
-            author: pr.author?.login
-          }))
-        } catch (error) {
-          console.warn(red(`Erro ao buscar pull requests de ${assignee}: ${error.message}`))
-          return []
-        }
+        return data.search.nodes.map((pr) => ({
+          number: pr.url.split('/').pop(),
+          repo: pr.repository.name,
+          url: pr.url,
+          mergedAt: pr.mergedAt,
+          author: pr.author?.login
+        }))
       })
     )
 
@@ -180,29 +176,25 @@ class GithubFacade {
 
     let pending = filteredPulls.length
 
-    return Promise.all(
-      filteredPulls.map(async (pull) => {
-        return getOctokit().graphql(GET_PULL_REQUESTS, {
-          organization: params.organization,
-          repository: pull.repo,
-          number: parseInt(pull.number)
-        }).then((response) => {
-          console.log(`consultado pull ${pull.url} (${--pending} restantes)`)
-          return response.viewer.organization.repository.pullRequest
-        })
+    return mapWithConcurrency(filteredPulls, CONCURRENCY, async (pull) => {
+      return getOctokit().graphql(GET_PULL_REQUESTS, {
+        organization: params.organization,
+        repository: pull.repo,
+        number: parseInt(pull.number)
+      }).then((response) => {
+        console.log(`consultado pull ${pull.url} (${--pending} restantes)`)
+        return response.viewer.organization.repository.pullRequest
       })
-    ).then((pulls) => {
+    }).then((pulls) => {
       console.log('Todos os pulls foram consultados, buscando checks...')
       let pending = pulls.length
-      return Promise.all(
-        pulls.map(async (pull) => {
-          Object.assign(pull, {
-            checks: pull.headRef ? await getChecks(params.organization, pull.repository.name, pull.headRef.target.oid) : []
-          })
-          console.log(`check consultado ${pull.url} (${--pending} restantes)`)
-          return pull
+      return mapWithConcurrency(pulls, CONCURRENCY, async (pull) => {
+        Object.assign(pull, {
+          checks: pull.headRef ? await getChecks(params.organization, pull.repository.name, pull.headRef.target.oid) : []
         })
-      )
+        console.log(`check consultado ${pull.url} (${--pending} restantes)`)
+        return pull
+      })
     })
   }
 }

@@ -1,5 +1,7 @@
 // @ts-check
 
+import { calcAge } from '../../utils/utils.js'
+
 /**
  * Pure helpers that turn the Azure DevOps payloads into the values rendered by `theo pr list`.
  * Kept apart from the command so they can be tested without touching the Azure CLI.
@@ -130,9 +132,7 @@ export function formatAge (creationDate, now = new Date()) {
 
   if (Number.isNaN(created.getTime())) return ''
 
-  const days = Math.floor((now.getTime() - created.getTime()) / (24 * 60 * 60 * 1000))
-
-  return `${Math.max(days, 0)}d`
+  return `${calcAge({ createdAt: creationDate }, now)}d`
 }
 
 /**
