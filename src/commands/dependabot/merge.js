@@ -89,38 +89,16 @@ export function isGitHubAction (title) {
   return title.includes('actions/')
 }
 
-function isDevelopmentDep (title) {
-  const devPatterns = [
-    'eslint',
-    'prettier',
-    'jest',
-    'mocha',
-    'chai',
-    'vitest',
-    'typescript',
-    '@types/',
-    'lint',
-    'husky',
-    'commitlint',
-    'stylelint',
-    '@typescript-eslint',
-    'webpack',
-    'vite',
-    'rollup',
-    'babel',
-    'postcss',
-    'tailwindcss',
-    'sass',
-    'nodemon'
-  ]
-  const lower = title.toLowerCase()
-  return devPatterns.some(p => lower.includes(p))
+// Pelo nome erra ("langchain" contém "chai"): vale o dependency-type dos metadados, e só se todos forem dev.
+function isDevelopmentDep (commitMessage) {
+  const types = [...(commitMessage || '').matchAll(/dependency-type:\s*(\S+)/g)].map(m => m[1])
+  return types.length > 0 && types.every(t => t === 'direct:development')
 }
 
-function assessRisk (pr, ciStatus, onlyManifestFiles, commitMessage) {
+export function assessRisk (pr, ciStatus, onlyManifestFiles, commitMessage) {
   const bump = parseVersionBump(pr.title, commitMessage)
   const isAction = isGitHubAction(pr.title)
-  const isDev = isDevelopmentDep(pr.title)
+  const isDev = isDevelopmentDep(commitMessage)
   const ciPassing = ciStatus === 'passing'
   const isSecurityPr = pr.labels.some(l =>
     l.name.toLowerCase().includes('security'))
