@@ -1,5 +1,5 @@
 import { $ } from '../../core/exec.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
+import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
 import { info, warn } from '../../core/patch-console-log.js'
 
 function isZero (exitCode) {
@@ -11,7 +11,7 @@ class DeleteCommand {
     program
       .command('delete')
       .description('delete a branch or tag')
-      .arguments('[branch_or_tag_name]', 'branch or tag to delete, defaults to current branch')
+      .argument('[branch_or_tag_name]', 'branch or tag to delete, defaults to current branch')
       .option('-r, --remote', 'also delete remote branch or tag')
       .action(this.action.bind(this))
   }
@@ -24,8 +24,8 @@ class DeleteCommand {
 
     const defaultBranch = await resolveDefaultBranch()
 
-    if (branchOrTagName === defaultBranch) {
-      throw new Error(`Refusing to delete the default branch ${defaultBranch}`)
+    if (branchOrTagName === defaultBranch || isProtectedBranch(branchOrTagName)) {
+      throw new Error(`Refusing to delete the shared branch ${branchOrTagName}`)
     }
 
     await $(`git checkout ${defaultBranch}`)

@@ -7,6 +7,12 @@ import { info } from '../../core/patch-console-log.js'
 
 const { green, yellow, red, gray, bold } = chalk
 
+const riskColor = risk => risk === 'low'
+  ? green
+  : risk === 'medium'
+    ? yellow
+    : red
+
 const MANIFEST_PATTERNS = [
   'go.mod',
   'go.sum',
@@ -255,12 +261,6 @@ async function scanPrs (searchQuery, { skipForks }) {
       const onlyManifest = files.every(f => isManifestFile(f))
       const assessment = assessRisk({ title: pr.title, labels: pr.labels.nodes }, ci.status, onlyManifest, commitMessage)
 
-      const riskColor = assessment.risk === 'low'
-        ? green
-        : assessment.risk === 'medium'
-          ? yellow
-          : red
-
       const entry = {
         repo: repoName,
         pr: pr.number,
@@ -272,7 +272,7 @@ async function scanPrs (searchQuery, { skipForks }) {
 
       console.log(
         `  #${pr.number} ${pr.title}`,
-        riskColor(`[${assessment.risk}]`),
+        riskColor(assessment.risk)(`[${assessment.risk}]`),
         gray(`— ${assessment.reason}`)
       )
 
@@ -312,12 +312,6 @@ export async function mergeAction (options) {
     console.log(yellow('\nNo Dependabot PRs found.'))
     return
   }
-
-  const riskColor = risk => risk === 'low'
-    ? green
-    : risk === 'medium'
-      ? yellow
-      : red
 
   const mergeable = candidates.filter(c => c.ci !== 'failing')
   const skipped = candidates.length - mergeable.length

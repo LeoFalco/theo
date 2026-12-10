@@ -35,11 +35,33 @@ class DoctorCommand {
       })
     }
 
+    const warnings = []
+
+    try {
+      const azStdout = await $('az --version')
+      success.push({
+        message: `az is successfully installed, found version: ${azStdout.split(/\s+/)[1]}`
+      })
+      if (!azStdout.includes('azure-devops')) {
+        warnings.push({
+          message: 'the azure-devops extension of az is not installed, it is only needed for Azure DevOps repositories: az extension add --name azure-devops'
+        })
+      }
+    } catch (_err) {
+      warnings.push({
+        message: 'az is not installed, it is only needed for Azure DevOps repositories: https://learn.microsoft.com/cli/azure/install-azure-cli'
+      })
+    }
+
     if (success.length) {
       success.forEach((success) => {
         info(success.message)
       })
     }
+
+    warnings.forEach((warning) => {
+      warn(warning.message)
+    })
 
     if (errors.length) {
       errors.forEach((error) => {

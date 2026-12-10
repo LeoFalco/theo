@@ -77,8 +77,7 @@ class PrCleanCommand {
       type: 'checkbox',
       name: 'remoteBranchesToDelete',
       message: 'Select remote branches to delete',
-      choices: mergedBranches.map(b => ({ name: `${b.branch} (${b.url})`, value: b.branch })),
-      default: mergedBranches.map(b => b.branch) // Select all by default
+      choices: mergedBranches.map(b => ({ name: `${b.branch} (${b.url})`, value: b.branch, checked: true }))
     }])
 
     if (remoteBranchesToDelete.length === 0) {

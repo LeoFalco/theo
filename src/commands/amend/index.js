@@ -1,5 +1,5 @@
 import { $ } from '../../core/exec.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
+import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
 
 class RebaseCommand {
   install ({ program }) {
@@ -12,8 +12,8 @@ class RebaseCommand {
   async action () {
     const currentBranch = await $('git rev-parse --abbrev-ref HEAD')
     const defaultBranch = await resolveDefaultBranch()
-    if (currentBranch === defaultBranch) {
-      throw new Error(`Refusing to amend and force-push the default branch ${defaultBranch}`)
+    if (currentBranch === defaultBranch || isProtectedBranch(currentBranch)) {
+      throw new Error(`Refusing to amend and force-push the shared branch ${currentBranch}`)
     }
 
     // on a branch fresh from the default one, HEAD is someone else's commit

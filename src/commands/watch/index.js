@@ -15,7 +15,7 @@ class PreviewCommand {
   async action (options) {
     const currentCommitSha = await $('git rev-parse HEAD')
 
-    const { databaseId, url, name } = await this.fetchRunInfo(currentCommitSha)
+    const { databaseId, url, name } = await fetchRunInfo(currentCommitSha)
 
     if (options.web) {
       info(`Opening ${url} in browser`)
@@ -25,24 +25,24 @@ class PreviewCommand {
       await $(`gh run watch ${databaseId} -i 1 --exit-status`, { stdio: 'inherit' })
     }
   }
+}
 
-  async fetchRunInfo (currentCommitSha, retries = 0) {
-    await sleep(1000)
-    const data = await $(`gh run list --commit ${currentCommitSha} --event push --json databaseId,url,name`)
-      .then(JSON.parse)
+export async function fetchRunInfo (commitSha, retries = 0) {
+  // right after a push GitHub takes a few seconds to create the run
+  await sleep(1000)
+  const [run] = await $(`gh run list --commit ${commitSha} --event push --json databaseId,url,name`, { json: true })
 
-    if (data && data.length) {
-      return data[0]
-    }
-
-    if (retries >= 3) {
-      throw new Error('Failed to get url after 3 retries')
-    }
-
-    warn(`Failed to get url, retrying ${retries + 1}`)
-
-    return this.fetchRunInfo(currentCommitSha, retries + 1)
+  if (run) {
+    return run
   }
+
+  if (retries >= 3) {
+    throw new Error('Failed to get url after 3 retries')
+  }
+
+  warn(`Failed to get url, retrying ${retries + 1}`)
+
+  return fetchRunInfo(commitSha, retries + 1)
 }
 
 export default new PreviewCommand()

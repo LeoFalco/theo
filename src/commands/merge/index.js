@@ -34,13 +34,19 @@ class PrMergeCommand {
   async action (options) {
     console.log(blue('Starting PR merge process...'))
 
-    const [prUrl, defaultBranch, currentBranch] = await Promise.all([
-      $('gh pr view --json url --jq .url', { loading: false, disableLog: true }),
+    const [{ url: prUrl, headRefOid: prHead }, localHead, defaultBranch, currentBranch] = await Promise.all([
+      $('gh pr view --json url,headRefOid', { json: true, loading: false, disableLog: true }),
+      $('git rev-parse HEAD', { loading: false, disableLog: true }),
       $('gh repo view --json defaultBranchRef --jq .defaultBranchRef.name', { loading: false, disableLog: true }),
       $('git branch --show-current', { loading: false, disableLog: true })
     ])
 
     console.log(blue(`Pull request ${prUrl}`))
+
+    // the merge deletes the local branch, so an unpushed commit would be lost
+    if (prHead !== localHead) {
+      throw new Error(`Local HEAD ${localHead} differs from the pull request head ${prHead}, push (or pull) first`)
+    }
 
     console.log(blue(`Ready to merge branch ${currentBranch} into ${defaultBranch}`))
 
@@ -104,7 +110,7 @@ class PrMergeCommand {
  * @param {Object} options
  * @param {boolean} options.admin
  */
-async function merge ({ admin }) {
+export async function merge ({ admin }) {
   const adminMerge = {
     name: 'admin',
     command: 'gh pr merge --admin --squash --delete-branch',
