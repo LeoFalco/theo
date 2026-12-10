@@ -2,7 +2,7 @@
 
 import assert from 'node:assert'
 import { test } from 'bun:test'
-import { buildAzurePullRequestUrl, buildAzurePullRequestsUrl, parseRemoteUrl } from '../../../src/commands/pr/remote.js'
+import { buildAzurePullRequestUrl, buildAzurePullRequestsUrl, isSameRepository, parseRemoteUrl } from '../../../src/commands/pr/remote.js'
 
 test('should identify an azure devops ssh remote', () => {
   const result = parseRemoteUrl('git@ssh.dev.azure.com:v3/talkcomunication/Projetos/EpbxManagerNet9')
@@ -67,4 +67,10 @@ test('should build the azure pull request listing browser url', () => {
     buildAzurePullRequestsUrl(/** @type {any} */(remoteInfo)),
     'https://dev.azure.com/talkcomunication/Projetos/_git/EpbxManagerNet9/pullrequests'
   )
+})
+
+test('should match azure repository names ignoring case', () => {
+  assert.equal(isSameRepository('EpbxManagerNet9', 'epbxmanagernet9'), true)
+  assert.equal(isSameRepository('EpbxManagerNet9', 'OtherRepo'), false)
+  assert.equal(isSameRepository(undefined, 'EpbxManagerNet9'), false)
 })

@@ -4,7 +4,7 @@ import chalk from 'chalk'
 import { $ } from '../../core/exec.js'
 import { error, info } from '../../core/patch-console-log.js'
 import { parsePullRequestId, runAzureCommand } from './azure.js'
-import { buildAzurePullRequestUrl, getRemoteInfo } from './remote.js'
+import { buildAzurePullRequestUrl, getRemoteInfo, isSameRepository } from './remote.js'
 
 const { bold, cyan, green } = chalk
 
@@ -49,7 +49,9 @@ export async function approveAction (options) {
     return
   }
 
-  if (!pullRequestId) {
+  if (pullRequestId) {
+    await assertAzurePullRequestInRepository({ remoteInfo, pullRequestId })
+  } else {
     pullRequestId = await findAzurePullRequestId({ remoteInfo, branch: await resolveBranch(options) })
   }
 
@@ -60,7 +62,7 @@ export async function approveAction (options) {
  * @param {{ branch: string | undefined }} options
  * @returns {Promise<string>}
  */
-async function resolveBranch (options) {
+export async function resolveBranch (options) {
   const branch = options.branch || await $('git rev-parse --abbrev-ref HEAD', { loading: false, disableLog: true })
     .then(result => result?.toString() || '')
 
@@ -129,6 +131,35 @@ async function findAzurePullRequestId ({ remoteInfo, branch }) {
   }
 
   return pullRequests[0].pullRequestId
+}
+
+/**
+ * Azure ids are unique per organization, not per repository, so a typo could approve a pull
+ * request of another repository.
+ *
+ * @param {{ remoteInfo: RemoteInfo, pullRequestId: number }} params
+ */
+async function assertAzurePullRequestInRepository ({ remoteInfo, pullRequestId }) {
+  const pullRequest = await runAzureCommand([
+    'az',
+    'repos',
+    'pr',
+    'show',
+    '--id',
+    String(pullRequestId),
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--query',
+    '{repository:repository.name,project:repository.project.name}',
+    '--output',
+    'json'
+  ])
+
+  // repository names are only unique within a project
+  if (!isSameRepository(pullRequest?.repository, remoteInfo.repository) || !isSameRepository(pullRequest?.project, remoteInfo.project)) {
+    error(`pull request #${pullRequestId} belongs to ${pullRequest?.project}/${pullRequest?.repository}, not to ${remoteInfo.project}/${remoteInfo.repository}`)
+    process.exit(1)
+  }
 }
 
 /**

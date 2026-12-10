@@ -88,6 +88,17 @@ export async function getRemoteInfo (options) {
 }
 
 /**
+ * Azure DevOps repository names are case-insensitive.
+ *
+ * @param {string | undefined} left
+ * @param {string | undefined} right
+ * @returns {boolean}
+ */
+export function isSameRepository (left, right) {
+  return !!left && !!right && left.toLowerCase() === right.toLowerCase()
+}
+
+/**
  * Builds the browser url of an Azure DevOps pull request.
  *
  * @param {RemoteInfo} remoteInfo
