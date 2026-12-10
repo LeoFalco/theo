@@ -2,16 +2,12 @@
 
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
-import { format } from 'date-fns/format'
-import { ptBR } from 'date-fns/locale/pt-BR'
 import ora from 'ora'
-import { requireGoogleChatWebhookUrl } from '../../core/env.js'
 import { githubFacade } from '../../core/githubFacade.js'
 import { fetchAzureOpenedPRs } from '../../modules/opened-data-azure.js'
 import { fetchOpenedPRs } from '../../modules/opened-data.js'
 import { runAzureCommand } from '../pr/azure.js'
 import { getRemoteInfo } from '../pr/remote.js'
-import { chatTitle, sendToGoogleChat } from '../../utils/google-chat.js'
 import { promptTeam } from '../../utils/prompt.js'
 import { authorLabel } from '../../utils/utils.js'
 
@@ -27,7 +23,6 @@ class PrOpenedCommand {
       .command('opened')
       .description('list open pull requests')
       .option('-t, --team [team]', 'team to list pull requests')
-      .option('--chat', 'send output to google chat webhook')
       .action(this.action.bind(this))
   }
 
@@ -36,8 +31,6 @@ class PrOpenedCommand {
    * @param {boolean | undefined} options.team
    */
   async action (options) {
-    if (options.chat) requireGoogleChatWebhookUrl()
-
     const remoteInfo = await getRemoteInfo()
 
     if (remoteInfo?.provider === 'azure') {
@@ -52,7 +45,7 @@ class PrOpenedCommand {
     const currentUser = await githubFacade.getCurrentUser()
       .then((user) => user.data.login)
 
-    await this.render({ pulls, memberStats, team, options, currentUser, isAzure: false })
+    await this.render({ pulls, memberStats, currentUser, isAzure: false })
   }
 
   /**
@@ -75,11 +68,9 @@ class PrOpenedCommand {
 
     spinner?.succeed(`${pulls.length} pull request(s) abertos do time ${team} em ${remoteInfo.project}/${remoteInfo.repository}`)
 
-    this.render({
+    await this.render({
       pulls,
       memberStats,
-      team,
-      options,
       currentUser,
       isAzure: true
     })
@@ -89,12 +80,10 @@ class PrOpenedCommand {
    * @param {Object} params
    * @param {Array<Record<string, any>>} params.pulls
    * @param {Array<Record<string, any>>} params.memberStats
-   * @param {string} params.team
-   * @param {Object} params.options
    * @param {string | undefined} params.currentUser
    * @param {boolean} params.isAzure
    */
-  async render ({ pulls, memberStats, team, options, currentUser, isAzure }) {
+  async render ({ pulls, memberStats, currentUser, isAzure }) {
     const pullsSortedByAuthorAndAge = pulls.toSorted((a, b) => {
       const left = String(a.author?.login)
       const right = String(b.author?.login)
@@ -168,10 +157,6 @@ class PrOpenedCommand {
     console.log(
       'Lembre-se de revisar os prs dos colegas, pois a revisão de código é uma prática importante para manter a qualidade do código'
     )
-
-    if (options.chat) {
-      await sendOpenedToGoogleChat(pullsSortedByAuthorAndAge, memberStats, team, isAzure)
-    }
   }
 }
 
@@ -233,59 +218,6 @@ async function fetchAzureCurrentUser () {
 function averageAge (pulls) {
   if (pulls.length === 0) return 0
   return (pulls.reduce((sum, pull) => sum + pull.age, 0) / pulls.length).toFixed(0)
-}
-
-async function sendOpenedToGoogleChat (pulls, memberStats, team, isAzure) {
-  const today = format(new Date(), 'dd/MM/yyyy (EEEE)', { locale: ptBR })
-
-  if (pulls.length === 0) {
-    await sendToGoogleChat(`*PRs abertos - ${team} - ${today}*\n\nNenhum PR aberto no momento. Tudo limpo!`)
-    return
-  }
-
-  const lines = [`*PRs abertos - ${team} - ${today}*`]
-
-  const grouped = Object.groupBy(pulls, (pull) => pull.author?.login)
-
-  for (const [author, authorPulls] of Object.entries(grouped)) {
-    lines.push('')
-    const authorName = authorPulls[0].author?.name
-    lines.push(authorName ? `*${authorName}* (${author})` : `*${author}*`)
-    for (const pull of authorPulls) {
-      const status = [
-        `${pull.mergeable ? '🟢' : '🔴'} Conflitos`,
-        `${pull.checks ? '🟢' : pull.checksInProgress ? '🟡' : '🔴'} CI`,
-        `${pull.approved ? '🟢' : '🔴'} Aprovado`,
-        `${pull.notRejected ? '🟢' : '🔴'} Mudanças Solicitadas`
-      ]
-      if (!isAzure) status.push(`${pull.quality ? '🟢' : '🔴'} Qualidade`)
-      lines.push(`- <${pull.url}|${chatTitle(pull.title)}> (${pull.age}d)`)
-      lines.push(`  ${status.join(' | ')}`)
-    }
-  }
-
-  lines.push('')
-  lines.push('*PRs por membro*')
-  lines.push('```')
-  const maxAuthorLen = Math.max(...memberStats.map((m) => m.author.length), 'Membro'.length)
-  lines.push(`${'Membro'.padEnd(maxAuthorLen)} | PRs | Mais velho`)
-  lines.push(`${'-'.repeat(maxAuthorLen)}-+-----+-----------`)
-  for (const member of memberStats) {
-    lines.push(`${member.author.padEnd(maxAuthorLen)} | ${String(member.count).padStart(3)} | ${member.oldestAge}d`)
-  }
-  lines.push('```')
-
-  const totalPrs = pulls.length
-  const avgAge = averageAge(pulls)
-  lines.push('')
-  lines.push('```')
-  lines.push(`Total: ${totalPrs} PRs`)
-  lines.push(`Idade média: ${avgAge} dias`)
-  lines.push('```')
-  lines.push('')
-  lines.push('<users/all>')
-
-  await sendToGoogleChat(lines.join('\n'))
 }
 
 export default new PrOpenedCommand()

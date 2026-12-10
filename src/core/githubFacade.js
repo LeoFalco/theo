@@ -73,31 +73,6 @@ class GithubFacade {
     return await getOctokit().rest.users.getAuthenticated()
   }
 
-  async getPullRequestComments ({ organization, repo, number }) {
-    return await getOctokit().graphql(`
-      query getPullRequestComments($organization: String!, $repo: String!, $number: Int!) {
-        viewer {
-          organization(login: $organization) {
-            repository(name: $repo) {
-              pullRequest(number: $number) {
-                comments(first: 100) {
-                  nodes {
-                    id
-                    author {
-                      login
-                    }
-                    body
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    `, { organization, repo, number })
-      .then(response => response.viewer.organization.repository.pullRequest.comments.nodes)
-  }
-
   /**
    * @param {object} params
    * @param {string} params.owner
@@ -228,27 +203,6 @@ class GithubFacade {
           return pull
         })
       )
-    })
-  }
-
-  async getPullRequest (params) {
-    return getOctokit().graphql(GET_PULL_REQUESTS, {
-      organization: params.organization,
-      repository: params.repo,
-      number: params.number
-    }).then((response) => {
-      return response.viewer.organization.repository.pullRequest
-    }).then(async (pull) => {
-      pull.checks = pull.headRef ? await getChecks(params.organization, pull.repository.name, pull.headRef.target.oid) : []
-      return pull
-    })
-  }
-
-  async rebasePullRequest ({ owner, repo, number }) {
-    await getOctokit().rest.pulls.updateBranch({
-      owner,
-      repo,
-      pull_number: number
     })
   }
 }
