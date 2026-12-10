@@ -185,7 +185,13 @@ async function waitForMergeCompletion ({ currentBranch }) {
   while (retries < maxRetries) {
     await sleep(1000)
 
-    const prData = await $(`gh pr view ${currentBranch} --json state,statusCheckRollup`, { loading: false, disableLog: true, json: true })
+    const result = await $(`gh pr view ${currentBranch} --json state,statusCheckRollup`, { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
+    if (result.exitCode !== 0) {
+      loading.text = 'Failed to query the pull request, retrying'
+      retries++
+      continue
+    }
+    const prData = JSON.parse(result.stdout)
 
     // @ts-ignore
     const state = prData.state
@@ -273,7 +279,11 @@ async function approve ({ currentBranch }) {
     return
   }
 
-  await $('gh pr review ' + currentBranch + ' --approve', { stdio: 'inherit', loading: false, reject: false })
+  const { exitCode } = await $('gh pr review ' + currentBranch + ' --approve', { stdio: 'inherit', loading: false, reject: false, returnProperty: 'all' })
+  if (exitCode !== 0) {
+    console.log(yellow('Could not approve the pull request (see gh output above), merging anyway'))
+    return
+  }
   console.log(green('Pull request approved'))
 }
 

@@ -25,7 +25,7 @@ class PreviewCommand {
       return url
     }
 
-    if (retries > 3) {
+    if (retries >= 3) {
       throw new Error('Failed to get url after 3 retries')
     }
 
