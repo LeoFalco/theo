@@ -30,13 +30,22 @@ const LIST_QUERY = '[].{'
  */
 export async function fetchAzureMergedPRs (remoteInfo, from, to, members = []) {
   const pullRequests = await listAllAzurePullRequests([
-    'az', 'repos', 'pr', 'list',
-    '--org', String(remoteInfo.organizationUrl),
-    '--project', String(remoteInfo.project),
-    '--repository', remoteInfo.repository,
-    '--status', 'completed',
-    '--query', LIST_QUERY,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'list',
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--project',
+    String(remoteInfo.project),
+    '--repository',
+    remoteInfo.repository,
+    '--status',
+    'completed',
+    '--query',
+    LIST_QUERY,
+    '--output',
+    'json'
   ])
 
   const memberSet = toLowercaseSet(members)

@@ -206,7 +206,13 @@ function qualityCell (pull, isAzure) {
  */
 async function fetchAzureCurrentUser () {
   const account = await runAzureCommand([
-    'az', 'account', 'show', '--query', 'user.name', '--output', 'json'
+    'az',
+    'account',
+    'show',
+    '--query',
+    'user.name',
+    '--output',
+    'json'
   ])
 
   return String(account || '')

@@ -128,11 +128,18 @@ async function viewAzurePullRequestById ({ remoteInfo, pullRequestId, options })
   }
 
   const pullRequest = await runAzureCommand([
-    'az', 'repos', 'pr', 'show',
-    '--id', String(pullRequestId),
-    '--org', String(remoteInfo.organizationUrl),
-    '--query', SHOW_QUERY,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'show',
+    '--id',
+    String(pullRequestId),
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--query',
+    SHOW_QUERY,
+    '--output',
+    'json'
   ])
 
   if (!pullRequest?.pullRequestId) {
@@ -168,14 +175,24 @@ function resolveRepositoryInfo ({ remoteInfo, pullRequest }) {
 
 async function viewAzurePullRequest ({ remoteInfo, branch, options }) {
   const pullRequests = await runAzureCommand([
-    'az', 'repos', 'pr', 'list',
-    '--org', remoteInfo.organizationUrl,
-    '--project', remoteInfo.project,
-    '--repository', remoteInfo.repository,
-    '--source-branch', branch,
-    '--status', options.status,
-    '--query', `[].${SHOW_QUERY}`,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'list',
+    '--org',
+    remoteInfo.organizationUrl,
+    '--project',
+    remoteInfo.project,
+    '--repository',
+    remoteInfo.repository,
+    '--source-branch',
+    branch,
+    '--status',
+    options.status,
+    '--query',
+    `[].${SHOW_QUERY}`,
+    '--output',
+    'json'
   ])
 
   if (!pullRequests.length) {

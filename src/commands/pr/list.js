@@ -86,13 +86,22 @@ export async function listAction (options) {
   const listSpinner = showProgress ? ora('buscando pull requests...').start() : null
 
   const pullRequests = await runAzureCommand([
-    'az', 'repos', 'pr', 'list',
-    '--org', String(remoteInfo.organizationUrl),
-    '--project', String(remoteInfo.project),
-    '--repository', remoteInfo.repository,
-    '--status', options.status,
-    '--query', LIST_QUERY,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'list',
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--project',
+    String(remoteInfo.project),
+    '--repository',
+    remoteInfo.repository,
+    '--status',
+    options.status,
+    '--query',
+    LIST_QUERY,
+    '--output',
+    'json'
   ], { onError: () => listSpinner?.fail() })
 
   /** @type {AzurePullRequest[]} */
@@ -156,10 +165,17 @@ async function fetchDetails ({ pullRequests, remoteInfo, onProgress }) {
  */
 async function fetchPolicies ({ pullRequest, remoteInfo }) {
   return runAzureCommand([
-    'az', 'repos', 'pr', 'policy', 'list',
-    '--id', String(pullRequest.pullRequestId),
-    '--org', String(remoteInfo.organizationUrl),
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'policy',
+    'list',
+    '--id',
+    String(pullRequest.pullRequestId),
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--output',
+    'json'
   ], { fallback: [] })
 }
 
@@ -168,10 +184,16 @@ async function fetchPolicies ({ pullRequest, remoteInfo }) {
  */
 async function fetchLabels ({ pullRequest, remoteInfo }) {
   const detail = await runAzureCommand([
-    'az', 'repos', 'pr', 'show',
-    '--id', String(pullRequest.pullRequestId),
-    '--org', String(remoteInfo.organizationUrl),
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'show',
+    '--id',
+    String(pullRequest.pullRequestId),
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--output',
+    'json'
   ], { fallback: {} })
 
   return detail?.labels || []

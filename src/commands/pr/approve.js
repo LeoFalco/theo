@@ -95,14 +95,24 @@ async function approveGithubPullRequest ({ target }) {
  */
 async function findAzurePullRequestId ({ remoteInfo, branch }) {
   const pullRequests = await runAzureCommand([
-    'az', 'repos', 'pr', 'list',
-    '--org', String(remoteInfo.organizationUrl),
-    '--project', String(remoteInfo.project),
-    '--repository', remoteInfo.repository,
-    '--source-branch', branch,
-    '--status', 'active',
-    '--query', BRANCH_QUERY,
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'list',
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--project',
+    String(remoteInfo.project),
+    '--repository',
+    remoteInfo.repository,
+    '--source-branch',
+    branch,
+    '--status',
+    'active',
+    '--query',
+    BRANCH_QUERY,
+    '--output',
+    'json'
   ])
 
   if (!pullRequests.length) {
@@ -126,11 +136,18 @@ async function findAzurePullRequestId ({ remoteInfo, branch }) {
  */
 async function approveAzurePullRequest ({ remoteInfo, pullRequestId }) {
   const pullRequest = await runAzureCommand([
-    'az', 'repos', 'pr', 'set-vote',
-    '--id', String(pullRequestId),
-    '--vote', 'approve',
-    '--org', String(remoteInfo.organizationUrl),
-    '--output', 'json'
+    'az',
+    'repos',
+    'pr',
+    'set-vote',
+    '--id',
+    String(pullRequestId),
+    '--vote',
+    'approve',
+    '--org',
+    String(remoteInfo.organizationUrl),
+    '--output',
+    'json'
   ])
 
   console.log(`${green('✓')} approved ${bold(`#${pullRequestId}`)}${pullRequest?.displayName ? ` as ${pullRequest.displayName}` : ''}`)
