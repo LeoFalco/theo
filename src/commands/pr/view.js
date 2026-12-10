@@ -5,6 +5,7 @@ import { format } from 'date-fns/format'
 import open from 'open'
 import { $ } from '../../core/exec.js'
 import { error, info, warn } from '../../core/patch-console-log.js'
+import { resolveBranch } from './approve.js'
 import { parsePullRequestId, runAzureCommand, shortRefName } from './azure.js'
 import { buildAzurePullRequestUrl, getRemoteInfo } from './remote.js'
 
@@ -82,20 +83,14 @@ export async function viewAction (options) {
     return
   }
 
-  const branch = options.branch || await $('git rev-parse --abbrev-ref HEAD', { loading: false, disableLog: true })
-    .then(result => result?.toString() || '')
-
-  if (!branch || branch === 'HEAD') {
-    error('could not resolve the current branch, use --branch to inform it')
-    process.exit(1)
-  }
+  const branch = await resolveBranch(options)
 
   if (remoteInfo.provider === 'azure') {
-    await viewAzurePullRequest({ remoteInfo, branch: String(branch), options })
+    await viewAzurePullRequest({ remoteInfo, branch, options })
     return
   }
 
-  await viewGithubPullRequest({ target: String(branch), options })
+  await viewGithubPullRequest({ target: branch, options })
 }
 
 /**

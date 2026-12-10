@@ -25,13 +25,14 @@ const PAGE_SIZE = 1000
  * Runs `az repos pr list` page by page: without --top the cli stops at its default page size.
  *
  * @param {string[]} command - the `az repos pr list` command, without --top/--skip
+ * @param {Parameters<typeof runAzureCommand>[1]} [options] - forwarded to every page
  * @returns {Promise<any[]>}
  */
-export async function listAllAzurePullRequests (command) {
+export async function listAllAzurePullRequests (command, options) {
   const pullRequests = []
 
   for (let skip = 0; ; skip += PAGE_SIZE) {
-    const page = await runAzureCommand([...command, '--top', String(PAGE_SIZE), '--skip', String(skip)])
+    const page = await runAzureCommand([...command, '--top', String(PAGE_SIZE), '--skip', String(skip)], options)
     pullRequests.push(...page)
     if (page.length < PAGE_SIZE) return pullRequests
   }

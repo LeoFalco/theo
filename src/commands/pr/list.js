@@ -18,6 +18,7 @@ import {
   truncate
 } from './list-format.js'
 import { buildAzurePullRequestUrl, buildAzurePullRequestsUrl, getRemoteInfo } from './remote.js'
+import { listAllAzurePullRequests } from '../../modules/opened-data-azure.js'
 import { hyperlink, supportsHyperlinks } from '../../utils/hyperlink.js'
 
 const { cyan, dim, green, red, underline, yellow } = chalk
@@ -29,6 +30,8 @@ const { cyan, dim, green, red, underline, yellow } = chalk
 
 const TITLE_LIMIT = 50
 const DETAIL_CONCURRENCY = 8
+// completed/all can hold thousands of pull requests and each row costs one more az call
+const CLOSED_LIMIT = 100
 
 // projecting the fields we use keeps the payload small and, more importantly, stops the azure
 // cli from dropping every accented character of the response — it only does that when the
@@ -85,7 +88,7 @@ export async function listAction (options) {
   const showProgress = shouldShowProgress({ json: options.json, isTty: process.stdout.isTTY })
   const listSpinner = showProgress ? ora('buscando pull requests...').start() : null
 
-  const pullRequests = await runAzureCommand([
+  const command = [
     'az',
     'repos',
     'pr',
@@ -102,7 +105,12 @@ export async function listAction (options) {
     LIST_QUERY,
     '--output',
     'json'
-  ], { onError: () => listSpinner?.fail() })
+  ]
+  const onError = () => listSpinner?.fail()
+  const pullRequests = options.status === 'active'
+    ? await listAllAzurePullRequests(command, { onError })
+    : await runAzureCommand([...command, '--top', String(CLOSED_LIMIT)], { onError })
+  const truncated = options.status !== 'active' && pullRequests.length === CLOSED_LIMIT
 
   /** @type {AzurePullRequest[]} */
   const filtered = pullRequests.filter((/** @type {AzurePullRequest} */ pullRequest) => matchesAuthor(pullRequest, options.author))
@@ -110,6 +118,7 @@ export async function listAction (options) {
   if (!filtered.length) {
     listSpinner?.stop()
     warn(`no ${options.status} pull request found in ${remoteInfo.project}/${remoteInfo.repository}`)
+    if (truncated) warn(`only the ${CLOSED_LIMIT} most recent ${options.status} pull requests were searched`)
     return
   }
 
@@ -117,6 +126,8 @@ export async function listAction (options) {
   filtered.sort((/** @type {AzurePullRequest} */ left, /** @type {AzurePullRequest} */ right) => right.pullRequestId - left.pullRequestId)
 
   listSpinner?.succeed(`${filtered.length} pull request(s) encontrados`)
+
+  if (truncated) warn(`showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
   const detailSpinner = showProgress ? ora(formatProgressLabel(0, filtered.length)).start() : null
 
