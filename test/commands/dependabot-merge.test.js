@@ -1,7 +1,7 @@
 import { test } from 'bun:test'
 import assert from 'node:assert'
 import { getOctokit } from '../../src/core/octokit.js'
-import { getCiStatus, isGitHubAction, isManifestFile, mergePr, parseVersionBump } from '../../src/commands/dependabot/merge.js'
+import { assessRisk, getCiStatus, isGitHubAction, isManifestFile, mergePr, parseVersionBump } from '../../src/commands/dependabot/merge.js'
 
 const pr = (contexts) => ({ lastCommit: { nodes: [{ commit: { statusCheckRollup: contexts && { contexts: { nodes: contexts } } } }] } })
 const run = (conclusion, extra) => ({ __typename: 'CheckRun', name: 'build', conclusion, title: null, summary: null, ...extra })
@@ -83,4 +83,26 @@ test('mergePr fixa o sha cujo CI foi lido', async () => {
   } finally {
     hook.remove('request', capture)
   }
+})
+
+const metadata = deps => 'updated-dependencies:\n' + deps.map(([name, type]) =>
+  `- dependency-name: ${name}\n  dependency-version: 0.2.0\n  dependency-type: ${type}\n  update-type: version-update:semver-minor\n`).join('')
+
+test('assessRisk não trata como dev uma dependência de produção cujo nome contém um padrão de dev', () => {
+  const pr = { title: 'Bump langchain from 0.1.0 to 0.2.0', labels: [] }
+  const { risk } = assessRisk(pr, 'passing', true, metadata([['langchain', 'direct:production']]))
+  assert.notStrictEqual(risk, 'low')
+})
+
+test('assessRisk dá risco baixo a minor de dependência de desenvolvimento com CI verde', () => {
+  const pr = { title: 'Bump eslint from 9.0.0 to 9.1.0', labels: [] }
+  const { risk } = assessRisk(pr, 'passing', true, metadata([['eslint', 'direct:development']]))
+  assert.strictEqual(risk, 'low')
+})
+
+test('assessRisk não trata como dev um PR agrupado que mistura desenvolvimento e produção', () => {
+  const pr = { title: 'Bump the npm group with 2 updates', labels: [] }
+  const message = metadata([['eslint', 'direct:development'], ['langchain', 'direct:production']])
+  const { risk } = assessRisk(pr, 'passing', true, message)
+  assert.notStrictEqual(risk, 'low')
 })
