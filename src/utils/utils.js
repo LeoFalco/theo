@@ -70,7 +70,7 @@ export function isNotWait (pull) {
   return !pull.labels.nodes.some((label) => label.name.toLowerCase().includes('wait'))
 }
 
-// check runs come from getChecks; commit statuses (external CI) only show up in the combined status of the head commit
+// check runs come from the statusCheckRollup of the head commit; commit statuses (external CI) only show up in the combined status of the head commit
 function commitStatusState (pull) {
   return pull.commits?.nodes?.[0]?.commit?.status?.state
 }

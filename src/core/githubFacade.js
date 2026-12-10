@@ -1,64 +1,46 @@
 // @ts-check
 
 import { getOctokit } from './octokit.js'
-import { mapWithConcurrency } from '../utils/concurrency.js'
 
-// GitHub's secondary rate limit allows ~100 concurrent requests
-const CONCURRENCY = 8
-
-const GET_PULL_REQUESTS = `#graphql
-      query listPullRequests($organization: String!, $repository: String!, $number: Int!) {
-        viewer {
-          organization(login: $organization) {
-            repository(name: $repository) {
-              id
-              name
-              pullRequest(number: $number) {
-                id
-                url
-                number
-                mergedAt
-                mergeable
-                createdAt
-                state
-                title
-                isDraft
-                reviewDecision
-                baseRefName
-                headRefName
-                repository {
-                  name
-                }
-                author {
-                  login
-                  ... on User {
-                    name
-                  }
-                }
-                labels(first: 100) {
-                  nodes {
-                    name
-                  }
-                }
-                reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED]) {
-                  nodes {
-                    state
-                    author {
-                      login
-                    }
-                  }
-                }
-                headRef {
-                  target {
-                    oid
-                  }
-                }
-                commits(last: 1) {
-                  nodes {
-                    commit {
-                      status {
-                        state
-                      }
+// first: 50, not 100: with the nested connections a page of 100 takes ~10s and sometimes fails with a 502
+const LIST_PULL_REQUESTS = `#graphql
+  query listPullRequests($searchQuery: String!, $cursor: String) {
+    search(type: ISSUE, query: $searchQuery, first: 50, after: $cursor) {
+      issueCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        ... on PullRequest {
+          number
+          url
+          mergedAt
+          mergeable
+          createdAt
+          state
+          title
+          isDraft
+          reviewDecision
+          baseRefName
+          headRefName
+          repository { name }
+          author {
+            login
+            ... on User { name }
+          }
+          labels(first: 100) { nodes { name } }
+          reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED]) {
+            nodes {
+              state
+              author { login }
+            }
+          }
+          commits(last: 1) {
+            nodes {
+              commit {
+                status { state }
+                statusCheckRollup {
+                  contexts(first: 100) {
+                    nodes {
+                      ... on CheckRun { name conclusion }
                     }
                   }
                 }
@@ -67,7 +49,9 @@ const GET_PULL_REQUESTS = `#graphql
           }
         }
       }
-    `
+    }
+  }
+`
 
 class GithubFacade {
   async getCurrentUser () {
@@ -97,48 +81,14 @@ class GithubFacade {
   }
 
   /**
-   *
    * @param {object} params
    * @param {string} params.organization
    * @param {string[]} params.assignees
-   * @param {string} params.state - 'OPEN' or 'CLOSED'
+   * @param {string} params.state - 'OPEN' or 'MERGED'
    * @param {string} params.from - 'YYYY-MM-DD'
    * @param {string} params.to - 'YYYY-MM-DD'
-   * @returns
    */
   async listPullRequestsV2 (params) {
-    const LIST_PRS_V2 = `#graphql
-      query listPullRequestsByState($searchQuery: String!, $cursor: String) {
-        search(
-          type: ISSUE
-          query: $searchQuery
-          first: 100
-          after: $cursor
-        ) {
-          issueCount
-          pageInfo { hasNextPage endCursor }
-          nodes {
-            ... on PullRequest {
-              id
-              url
-              mergedAt
-              state
-              title
-              author {
-                login
-              }
-              repository {
-                name
-                owner {
-                  login
-                }
-              }
-            }
-          }
-        }
-      }
-    `
-
     const state = params.state.toLowerCase()
 
     const results = await Promise.all(
@@ -147,19 +97,11 @@ class GithubFacade {
           ? `is:pr org:${params.organization} is:${state} merged:${params.from}..${params.to} sort:merged-desc author:${assignee}`
           : `is:pr org:${params.organization} is:${state} created:${params.from}..${params.to} sort:created-desc author:${assignee}`
         console.log(`Query [${assignee}]:`, searchQuery)
-        const data = await getOctokit().graphql.paginate(LIST_PRS_V2, {
-          searchQuery
-        })
+        const data = await getOctokit().graphql.paginate(LIST_PULL_REQUESTS, { searchQuery })
 
         console.log(`${assignee}: ${data.search.issueCount} pull requests encontrados`)
 
-        return data.search.nodes.map((pr) => ({
-          number: pr.url.split('/').pop(),
-          repo: pr.repository.name,
-          url: pr.url,
-          mergedAt: pr.mergedAt,
-          author: pr.author?.login
-        }))
+        return data.search.nodes
       })
     )
 
@@ -167,59 +109,21 @@ class GithubFacade {
 
     pulls.sort((a, b) => String(a.mergedAt).localeCompare(String(b.mergedAt)))
 
-    let filteredPulls = pulls
-    if (params.state === 'MERGED') {
-      filteredPulls = pulls.filter(pr => pr.mergedAt)
-    }
+    const filteredPulls = params.state === 'MERGED' ? pulls.filter((pull) => pull.mergedAt) : pulls
 
     console.log(`Total: ${filteredPulls.length} pull requests encontrados para o time.`)
 
-    let pending = filteredPulls.length
+    for (const pull of filteredPulls) {
+      const contexts = pull.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []
+      // StatusContext nodes come back empty (commit statuses are read from commit.status.state); the helpers
+      // in utils.js expect the REST shape of a check run: lowercase conclusion, null while running
+      pull.checks = contexts
+        .filter((context) => context.name)
+        .map((context) => ({ name: context.name, conclusion: context.conclusion?.toLowerCase() ?? null }))
+    }
 
-    return mapWithConcurrency(filteredPulls, CONCURRENCY, async (pull) => {
-      return getOctokit().graphql(GET_PULL_REQUESTS, {
-        organization: params.organization,
-        repository: pull.repo,
-        number: parseInt(pull.number)
-      }).then((response) => {
-        console.log(`consultado pull ${pull.url} (${--pending} restantes)`)
-        return response.viewer.organization.repository.pullRequest
-      })
-    }).then((pulls) => {
-      console.log('Todos os pulls foram consultados, buscando checks...')
-      let pending = pulls.length
-      return mapWithConcurrency(pulls, CONCURRENCY, async (pull) => {
-        Object.assign(pull, {
-          checks: pull.headRef ? await getChecks(params.organization, pull.repository.name, pull.headRef.target.oid) : []
-        })
-        console.log(`check consultado ${pull.url} (${--pending} restantes)`)
-        return pull
-      })
-    })
+    return filteredPulls
   }
-}
-
-export const getChecks = async (owner, repo, ref) => {
-  return await getOctokit().rest.checks
-    .listForRef({
-      owner,
-      repo,
-      ref,
-      per_page: 100,
-      page: 1,
-      filter: 'latest'
-    })
-    .then((response) => response.data.check_runs)
-    .then((checks) => {
-      checks.forEach((check) => {
-        Reflect.deleteProperty(check, 'app')
-        Reflect.deleteProperty(check, 'pull_requests')
-        Reflect.deleteProperty(check, 'check_suite')
-        Reflect.deleteProperty(check, 'output')
-      })
-
-      return checks
-    })
 }
 
 const githubFacade = new GithubFacade()
