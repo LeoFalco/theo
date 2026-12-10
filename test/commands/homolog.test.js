@@ -62,3 +62,40 @@ test('should abort a conflicting rebase of homolog and return to the initial bra
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('should create homolog on the remote when it does not exist yet', async () => {
+  const originalCwd = process.cwd()
+  const root = mkdtempSync(join(tmpdir(), 'homolog-'))
+  const remote = join(root, 'remote.git')
+  const dir = join(root, 'work')
+  /** @param {string[]} args */
+  const git = (...args) => {
+    const result = Bun.spawnSync(['git', ...args], { cwd: dir })
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    return result.stdout.toString().trim()
+  }
+
+  try {
+    Bun.spawnSync(['git', 'init', '--bare', '-b', 'main', remote])
+    Bun.spawnSync(['git', 'init', '-b', 'main', dir])
+    git('config', 'user.name', 't')
+    git('config', 'user.email', 't@t')
+    writeFileSync(join(dir, 'file.txt'), 'base')
+    git('add', 'file.txt')
+    git('commit', '-m', 'base')
+    git('remote', 'add', 'origin', remote)
+    git('push', 'origin', 'main')
+    git('checkout', '-b', 'feat')
+    writeFileSync(join(dir, 'file.txt'), 'feat')
+    git('commit', '-am', 'feat')
+    process.chdir(dir)
+
+    await homolog.action()
+
+    assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
+    assert.equal(git('--git-dir', remote, 'log', '-1', '--format=%s', 'homolog'), 'feat')
+  } finally {
+    process.chdir(originalCwd)
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -2,7 +2,7 @@
 
 import inquirer from 'inquirer'
 import { fetchTeams, resolveTeamMembers } from '../core/teams.js'
-import { dateFilter, dateValidator, notNullValidator } from '../core/validators.js'
+import { dateFilter, dateValidator } from '../core/validators.js'
 import { relativeDay, saoPauloDay } from './date.js'
 
 /**
@@ -35,8 +35,7 @@ export async function promptTeam (options, source) {
         message: 'Por favor selecione o time que deseja analisar',
         name: 'team',
         choices: teams.map((team) => team.name),
-        default: teams[0]?.name,
-        validate: notNullValidator('Por favor selecione um time')
+        default: teams[0]?.name
       }
     ])
 

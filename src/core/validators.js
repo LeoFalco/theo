@@ -6,13 +6,3 @@ export function dateValidator (input) {
 export function dateFilter (input) {
   return new Date(input).toISOString().split('T').shift()
 }
-
-export function notNullValidator (text) {
-  return (input) => {
-    if (!input) {
-      return text
-    }
-
-    return true
-  }
-}
