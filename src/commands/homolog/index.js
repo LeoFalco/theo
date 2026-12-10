@@ -31,8 +31,11 @@ class PreviewCommand {
 
     const homologBranchExistsOnRemote = await $('git ls-remote --exit-code --heads origin homolog', { returnProperty: 'exitCode', reject: false }).then(result => result === 0)
 
+    // the lease expects the remote homolog we rebase on, or none at all ("homolog:" with an empty value)
+    let leaseSha = ''
     if (homologBranchExistsOnRemote) {
       await $('git fetch origin homolog:homolog')
+      leaseSha = await $('git rev-parse homolog').then(result => result.trim())
       await $('git checkout homolog')
     } else {
       await $('git checkout -b homolog')
@@ -57,8 +60,14 @@ class PreviewCommand {
       }
     }
 
-    // push homolog branch to remote
-    await $('git push origin homolog -f --no-verify')
+    const pushed = await $(`git push origin homolog --force-with-lease=homolog:${leaseSha} --no-verify`, { reject: false, returnProperty: 'all' })
+    if (!pushed.success) {
+      await $(`git checkout ${initialBranch}`)
+      if (/stale info/.test(pushed.stderr)) {
+        throw new Error(`Someone else pushed homolog while it was being rebuilt, nothing was pushed: run theo homolog again\n\n${pushed.stderr}`)
+      }
+      throw new Error(`Could not push homolog\n\n${pushed.stderr}`)
+    }
 
     await $(`git checkout ${initialBranch}`)
   }

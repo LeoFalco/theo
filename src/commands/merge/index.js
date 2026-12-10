@@ -1,12 +1,10 @@
 // @ts-check
 
 import { $ } from '../../core/exec.js'
-import { padEnd } from '../../utils/utils.js'
 import chalk from 'chalk'
 import { promptConfirm } from '../../utils/prompt.js'
 import { sleep } from '../../utils/sleep.js'
-import ora from 'ora'
-const { red, yellow, green, gray, blue } = chalk
+const { red, yellow, green, blue } = chalk
 
 class PrMergeCommand {
   /**
@@ -81,17 +79,13 @@ class PrMergeCommand {
     if (mergeStatus === 'pending') {
       console.log(yellow('Merge operation is pending'))
 
-      if (options.wait) {
-        console.log(blue('Waiting for merge to complete...'))
-        await waitForMergeCompletion({ currentBranch })
-      }
+      if (!options.wait) return
 
-      return
+      console.log(blue('Waiting for merge to complete...'))
+      if (!await waitForMergeCompletion({ currentBranch })) return
     }
 
-    if (mergeStatus === 'done') {
-      console.log(green('Merge operation completed'))
-    }
+    console.log(green('Merge operation completed'))
 
     console.log(blue('Canceling runs'))
     // @ts-ignore
@@ -171,96 +165,39 @@ async function merge ({ admin }) {
 }
 
 /**
+ * Watches the checks, then waits for auto-merge to land the pull request.
+ *
  * @param {Object} options
  * @param {string} options.currentBranch
+ * @returns {Promise<boolean>} whether the pull request got merged
  */
 async function waitForMergeCompletion ({ currentBranch }) {
-  const maxRetries = 300
-  let retries = 0
+  // exit 1 also covers "no checks reported yet" and network errors, which must not stop the wait
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const watched = await $(['gh', 'pr', 'checks', currentBranch, '--watch', '--fail-fast'], { stdio: 'inherit', loading: false, reject: false, returnProperty: 'all' })
+    if (watched.exitCode === 0) break
 
-  const loading = ora({ text: 'Waiting for merge completion' })
-    .start()
-
-  while (retries < maxRetries) {
-    await sleep(1000)
-
-    const result = await $(`gh pr view ${currentBranch} --json state,statusCheckRollup`, { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
-    if (result.exitCode !== 0) {
-      loading.text = 'Failed to query the pull request, retrying'
-      retries++
-      continue
+    const checks = await $(['gh', 'pr', 'checks', currentBranch, '--json', 'bucket', '--jq', 'any(.bucket == "fail")'], { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
+    if (checks.stdout.trim() === 'true') {
+      console.log(red('A check failed, merge operation not completed'))
+      return false
     }
-    const prData = JSON.parse(result.stdout)
-
-    // @ts-ignore
-    const state = prData.state
-    // @ts-ignore
-    const statusCheckRollup = (prData.statusCheckRollup || [])
-      .map((item) => ({
-        // commit statuses (external CI) carry context/state/targetUrl instead of the check run fields
-        name: item.name || item.context,
-        status: (item.status || item.state || '').toLowerCase(),
-        conclusion: (item.conclusion || '').toLowerCase(),
-        detailsUrl: item.detailsUrl || item.targetUrl,
-        // read here because status and conclusion are padded for display below
-        failed: String(item.conclusion).toLowerCase() === 'failure' || ['failure', 'error'].includes(String(item.state).toLowerCase())
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-
-    // @ts-ignore
-    const statusMaxWidth = Math.max(...statusCheckRollup.map((item) => item.status.length))
-    // @ts-ignore
-    const conclusionMaxWidth = Math.max(...statusCheckRollup.map((item) => item.conclusion.length))
-    // @ts-ignore
-    statusCheckRollup.forEach((item) => {
-      item.status = padEnd(item.status, statusMaxWidth)
-      item.conclusion = padEnd(item.conclusion, conclusionMaxWidth)
-    })
-
-    const text = ['Waiting for merge completion state is ' + blue(state), '']
-
-    statusCheckRollup.forEach((/** @type {{ name: string; conclusion: string; status: string; detailsUrl: string; }} */ item) => {
-      const status = item.status || 'pending'
-      const color = status.includes('success') || status.includes('completed') ? green : status.includes('failure') ? red : yellow
-      text.push('- ' + color(status) + ' ' + item.name + ' ' + gray(item.detailsUrl))
-    })
-
-    loading.text = text.join('\n')
-
-    const someCheckFailed = statusCheckRollup.some((/** @type {{ failed: boolean; }} */ item) => item.failed)
-    if (someCheckFailed) {
-      console.log(text.join('\n'))
-      loading.stopAndPersist({
-        symbol: '⚠',
-        text: red('Merge operation failed')
-      })
-      break
-    }
-
-    if (state === 'MERGED') {
-      console.log(text.join('\n'))
-      loading.stopAndPersist({
-        symbol: '✔',
-        text: green('Merge operation completed')
-      })
-      break
-    }
-
-    if (state !== 'OPEN') {
-      console.log(text.join('\n'))
-      loading.stopAndPersist({
-        symbol: '⚠',
-        text: red('Merge operation not completed')
-      })
-      break
-    }
-
-    retries++
+    await sleep(10_000)
   }
 
-  if (retries === maxRetries) {
-    loading.warn('Merge operation not completed after 5 minutes')
+  // auto-merge usually lands seconds after the checks pass, a merge queue can take minutes
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const state = await $(['gh', 'pr', 'view', currentBranch, '--json', 'state', '--jq', '.state'], { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
+    if (state.stdout.trim() === 'MERGED') return true
+    if (state.stdout.trim() === 'CLOSED') {
+      console.log(red('Pull request was closed, merge operation not completed'))
+      return false
+    }
+    await sleep(3000)
   }
+
+  console.log(yellow('Pull request not merged yet, auto-merge is still enabled'))
+  return false
 }
 
 /**

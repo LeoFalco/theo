@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'bun:test'
-import amend from '../../src/commands/ammend/index.js'
+import amend from '../../src/commands/amend/index.js'
 
 test('should refuse to amend a branch with no commit of its own', async () => {
   const originalCwd = process.cwd()
