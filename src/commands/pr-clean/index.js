@@ -2,7 +2,7 @@
 
 import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
+import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
 import { info, warn } from '../../core/patch-console-log.js'
 
 class PrCleanCommand {
@@ -29,9 +29,8 @@ class PrCleanCommand {
       .then((branches) => branches.filter((branch) => branch !== ''))
       .then((branches) => branches.filter((branch) => !branch.includes('->'))) // Remove HEAD -> origin/master
       .then((branches) => branches.map((branch) => branch.replace('origin/', '')))
-      .then((branches) => branches.filter((branch) => ![defaultBranch, 'master', 'main', 'develop', 'staging', 'homolog', 'production', 'qa', 'development', 'preview'].includes(branch)))
+      .then((branches) => branches.filter((branch) => branch !== defaultBranch && !isProtectedBranch(branch)))
       .then((branches) => branches.filter((branch) => !branch.startsWith('dependabot/')))
-      .then((branches) => branches.filter((branch) => !branch.startsWith('wiki/')))
 
     if (remoteBranches.length === 0) {
       info('No remote branches to check.')

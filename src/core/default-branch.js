@@ -21,3 +21,11 @@ export async function resolveDefaultBranch () {
 
   return 'master'
 }
+
+/** Branches compartilhadas que nenhum comando de limpeza rebaseia, sobrescreve ou deleta, além da default do remote. */
+const PROTECTED_BRANCHES = ['master', 'main', 'develop', 'staging', 'homolog', 'production', 'qa', 'development', 'preview']
+
+/** @param {string} branch */
+export function isProtectedBranch (branch) {
+  return PROTECTED_BRANCHES.includes(branch) || branch.startsWith('wiki/')
+}
