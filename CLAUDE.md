@@ -27,7 +27,7 @@ Commands live in `src/commands/<name>/index.js`. Each must export a default obje
 
 - **`src/core/exec.js`** — The `$()` helper runs commands through `Bun.spawn` (no shell). It accepts either a command string or an already split `[file, ...args]` array. The string form goes through `parseCommandString`, which splits on spaces and turns `\ ` into a space inside the token (same rules as execa's, which it replaced), so any argument that may hold a filesystem path must be passed with the array form. Key options: `json: true` parses stdout as JSON, `returnProperty: 'all'` returns `{ exitCode, success, stdout, stderr }`, `reject: false` prevents throwing on non-zero exit, `loading: false` suppresses the spinner.
 - **`src/core/githubFacade.js`** — Octokit-based GitHub GraphQL + REST client. Handles PR queries (with checks, reviews, labels) and workflow runs.
-- **`src/core/constants.js`** — Team member lists organized by team (CMMS, FSM, QUALITY). Adding/removing members here affects all commands that filter by team.
+- **`src/core/constants.js`** — Team member lists organized by team (GRID, FSM split into Projetos and Sustentação, plus QUALITY). Adding/removing members here affects all commands that filter by team.
 - **`src/core/env.js`** — Exports config read from `process.env`. It loads no file itself: the values come from the `--env-file=~/.theo/.env` that the `theo` alias passes to Bun. `GITHUB_ORG` is the GitHub organization queried by `repos`, `opened` and `merged`; it has no default, so use `requireGithubOrg()` at call sites to fail with an actionable message when it is unset. See `.env.example`.
 - **`src/core/patch-console-log.js`** — Provides `error`, `info`, `warn` helpers with colored prefixes.
 

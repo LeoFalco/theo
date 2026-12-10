@@ -1,6 +1,6 @@
 import { Command as Commander } from 'commander'
 import { installCommands } from './commands/index.js'
-import { readPackageJSON } from './utils/read-package-json.js'
+import packageJSON from '../package.json'
 import chalk from 'chalk'
 import { error, info } from './core/patch-console-log.js'
 const { red } = chalk
@@ -24,8 +24,6 @@ export async function run () {
 
 async function createProgram () {
   const program = new Commander()
-  const packageJSON = await readPackageJSON()
-
   return program
     .name('theo')
     .version(packageJSON.version)

@@ -1,5 +1,5 @@
 import { $ } from '../../core/exec.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
+import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
 import { error, info } from '../../core/patch-console-log.js'
 
 class PushCommand {
@@ -19,8 +19,8 @@ class PushCommand {
 
     const currentBranchName = await $('git rev-parse --abbrev-ref HEAD')
     const defaultBranch = await resolveDefaultBranch()
-    if (currentBranchName === defaultBranch) {
-      throw new Error(`Refusing to force-push the default branch ${defaultBranch}`)
+    if (currentBranchName === defaultBranch || isProtectedBranch(currentBranchName)) {
+      throw new Error(`Refusing to force-push the shared branch ${currentBranchName}`)
     }
 
     await $(`git push origin ${currentBranchName} -u --force-with-lease --no-verify`)
