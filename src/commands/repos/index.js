@@ -4,6 +4,8 @@ import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 import { $ } from '../../core/exec.js'
 import { requireGithubOrg } from '../../core/env.js'
+import { parseJsonArray } from '../../core/teams.js'
+import { mapWithConcurrency } from '../../utils/concurrency.js'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -39,7 +41,7 @@ class ReposCommand {
       return
     }
 
-    const rows = await Promise.all(mergeableRepos.map(withVulnerabilities))
+    const rows = await mapWithConcurrency(mergeableRepos, 8, withVulnerabilities)
     rows.sort(bySeverityDesc)
 
     printTable(rows)
@@ -221,7 +223,7 @@ async function countVulnerabilities (repo) {
     return { counts: null, failed: !noData }
   }
 
-  const alerts = safeParseArray(result.stdout)
+  const alerts = parseJsonArray(result.stdout)
   /** @type {Record<string, number>} */
   const counts = { total: alerts.length }
   for (const { key } of SEVERITIES) {
@@ -261,20 +263,6 @@ function printTable (rows) {
   }, rows))
   console.log('')
   console.log(chalk.dim(`${rows.length} repositórios`))
-}
-
-/**
- * @param {string | undefined} stdout
- * @returns {Array<any>}
- */
-function safeParseArray (stdout) {
-  if (!stdout) return []
-  try {
-    const parsed = JSON.parse(stdout)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
 }
 
 /**

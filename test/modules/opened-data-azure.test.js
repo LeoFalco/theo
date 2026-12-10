@@ -1,8 +1,26 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { test } from 'bun:test'
-import { normalizeAzurePull } from '../../src/modules/opened-data-azure.js'
+import { mock, test } from 'bun:test'
+import * as azure from '../../src/commands/pr/azure.js'
+
+/** @type {string[][]} */
+const azureCalls = []
+const listedPullRequests = [
+  { pullRequestId: 1, createdBy: { displayName: 'Leo', uniqueName: 'leo@contoso.com' } },
+  { pullRequestId: 2, createdBy: { displayName: 'Outsider', uniqueName: 'out@contoso.com' } }
+]
+
+// bun runs every test file in one process: keep the real exports so other files are unaffected
+mock.module('../../src/commands/pr/azure.js', () => ({
+  ...azure,
+  runAzureCommand: async (/** @type {string[]} */ command) => {
+    azureCalls.push(command)
+    return command.includes('policy') ? [] : listedPullRequests
+  }
+}))
+
+const { fetchAzureOpenedPRs, normalizeAzurePull } = await import('../../src/modules/opened-data-azure.js')
 
 const remoteInfo = {
   provider: 'azure',
@@ -102,4 +120,18 @@ test('should fall back to the display name when the unique name is missing', () 
   })
 
   assert.equal(pull.author.login, 'Leo Falco')
+})
+
+test('should only query the ci status of pull requests opened by the team', async () => {
+  azureCalls.length = 0
+
+  const { pulls } = await fetchAzureOpenedPRs(/** @type {any} */(remoteInfo), ['leo@contoso.com'])
+
+  const policyIds = azureCalls
+    .filter((command) => command.includes('policy'))
+    .map((command) => command[command.indexOf('--id') + 1])
+
+  assert.deepEqual(policyIds, ['1'])
+  assert.deepEqual(pulls.map((pull) => pull.author.name), ['Leo'])
+  assert.ok(azureCalls[0].includes('--top') && azureCalls[0].includes('--skip'))
 })

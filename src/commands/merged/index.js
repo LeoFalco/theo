@@ -21,7 +21,7 @@ class PrMergedCommand {
   install ({ program }) {
     program
       .command('merged')
-      .description('list open pull requests')
+      .description('list merged pull requests')
       .option('-f, --from <from>', 'from date yyyy-mm-dd')
       .option('-t, --to <to>', 'to date yyyy-mm-dd')
       .option('--team <team>', 'team to analyze')

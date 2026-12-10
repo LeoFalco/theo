@@ -98,8 +98,23 @@ export function isChecksPassed (pull) {
   return (!status || status === 'SUCCESS') && Object.values(checksByName).every((checks) => checks.length > 0)
 }
 
-export const calcAge = (pull) => {
-  return Math.max(differenceInDays(Date.now(), parseISO(pull.createdAt)), 1)
+/**
+ * PRs por autor, do que tem mais para o que tem menos, com a idade do mais velho.
+ * @param {Array<Record<string, any>>} pulls
+ */
+export function buildMemberStats (pulls) {
+  return Object.entries(Object.groupBy(pulls, (pull) => pull.author?.login ?? 'unknown'))
+    .map(([author, memberPulls]) => ({
+      author: authorLabel(memberPulls[0].author) || author,
+      count: memberPulls.length,
+      oldestAge: Math.max(...memberPulls.map((pull) => pull.age ?? 0))
+    }))
+    .sort((left, right) => right.count - left.count)
+}
+
+export const calcAge = (pull, now = Date.now()) => {
+  // an unparseable date yields NaN, which Math.max would propagate
+  return Math.max(differenceInDays(now, parseISO(String(pull.createdAt || ''))) || 0, 1)
 }
 
 export function padEnd (value, length) {

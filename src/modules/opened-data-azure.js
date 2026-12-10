@@ -1,12 +1,10 @@
 // @ts-check
 
-import { differenceInDays } from 'date-fns/differenceInDays'
-import { parseISO } from 'date-fns/parseISO'
 import { runAzureCommand } from '../commands/pr/azure.js'
 import { resolveCiStatus, resolveMergeState, summarizeVotes } from '../commands/pr/list-format.js'
 import { buildAzurePullRequestUrl } from '../commands/pr/remote.js'
 import { mapWithConcurrency } from '../utils/concurrency.js'
-import { authorLabel, isMemberOfTeam, toLowercaseSet } from '../utils/utils.js'
+import { buildMemberStats, calcAge, isMemberOfTeam, toLowercaseSet } from '../utils/utils.js'
 
 // projecting the fields we use stops the azure cli from dropping every accented character of
 // the response — it only does that when the command runs without --query
@@ -21,6 +19,23 @@ const LIST_QUERY = '[].{'
   + '}'
 
 const DETAIL_CONCURRENCY = 8
+const PAGE_SIZE = 1000
+
+/**
+ * Runs `az repos pr list` page by page: without --top the cli stops at its default page size.
+ *
+ * @param {string[]} command - the `az repos pr list` command, without --top/--skip
+ * @returns {Promise<any[]>}
+ */
+export async function listAllAzurePullRequests (command) {
+  const pullRequests = []
+
+  for (let skip = 0; ; skip += PAGE_SIZE) {
+    const page = await runAzureCommand([...command, '--top', String(PAGE_SIZE), '--skip', String(skip)])
+    pullRequests.push(...page)
+    if (page.length < PAGE_SIZE) return pullRequests
+  }
+}
 
 /**
  * Fetches the open pull requests of the current Azure DevOps repository and normalizes
@@ -29,10 +44,11 @@ const DETAIL_CONCURRENCY = 8
  * @param {import('../commands/pr/remote.js').RemoteInfo} remoteInfo
  * @param {string[]} [members] - team member identifiers (uniqueName/displayName);
  *   leaves the listing unfiltered when absent or empty
- * @returns {Promise<{ pulls: any[], memberStats: any[], totalPrs: number, avgAge: number }>}
+ * @returns {Promise<{ pulls: any[], memberStats: any[] }>}
  */
 export async function fetchAzureOpenedPRs (remoteInfo, members = []) {
-  const pullRequests = await runAzureCommand([
+  const memberSet = toLowercaseSet(members)
+  const pullRequests = (await listAllAzurePullRequests([
     'az', 'repos', 'pr', 'list',
     '--org', String(remoteInfo.organizationUrl),
     '--project', String(remoteInfo.project),
@@ -40,7 +56,8 @@ export async function fetchAzureOpenedPRs (remoteInfo, members = []) {
     '--status', 'active',
     '--query', LIST_QUERY,
     '--output', 'json'
-  ])
+  ])).filter(({ createdBy = {} }) => memberSet.size === 0
+    || isMemberOfTeam(createdBy.uniqueName || createdBy.displayName, createdBy.displayName, memberSet))
 
   const details = await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
     const policyEvaluations = await runAzureCommand([
@@ -53,13 +70,11 @@ export async function fetchAzureOpenedPRs (remoteInfo, members = []) {
     return { ...pullRequest, policyEvaluations }
   })
 
-  const memberSet = toLowercaseSet(members)
   const pulls = details
     .map((pullRequest) => normalizeAzurePull({ pullRequest, remoteInfo }))
-    .filter((pull) => memberSet.size === 0 || isMemberOfTeam(pull.author?.login, pull.author?.name, memberSet))
     .sort((left, right) => (right.age ?? 0) - (left.age ?? 0))
 
-  return buildStats(pulls)
+  return { pulls, memberStats: buildMemberStats(pulls) }
 }
 
 /**
@@ -89,39 +104,6 @@ export function normalizeAzurePull ({ pullRequest, remoteInfo }) {
     checksInProgress: ci === 'running',
     approved: reviews.approved > 0,
     notRejected: reviews.waiting === 0 && reviews.rejected === 0,
-    age: calcAge(pullRequest.creationDate)
+    age: calcAge({ createdAt: pullRequest.creationDate })
   }
-}
-
-/**
- * @param {Array<Record<string, any>>} pulls
- * @returns {{ pulls: any[], memberStats: any[], totalPrs: number, avgAge: number }}
- */
-function buildStats (pulls) {
-  const grouped = Object.groupBy(pulls, (pull) => pull.author?.login ?? 'unknown')
-  const memberStats = Object.entries(grouped)
-    .map(([author, memberPulls]) => ({
-      author: authorLabel(memberPulls[0].author) || author,
-      count: memberPulls.length,
-      oldestAge: Math.max(...memberPulls.map((pull) => pull.age ?? 0))
-    }))
-    .sort((left, right) => right.count - left.count)
-
-  const totalPrs = pulls.length
-  const ages = pulls.map((pull) => pull.age ?? 0)
-  const avgAge = totalPrs > 0 ? Math.round(ages.reduce((a, b) => a + b, 0) / totalPrs) : 0
-
-  return { pulls, memberStats, totalPrs, avgAge }
-}
-
-/**
- * @param {string | undefined} creationDate
- * @returns {number}
- */
-function calcAge (creationDate) {
-  const created = parseISO(String(creationDate || ''))
-
-  if (Number.isNaN(created.getTime())) return 1
-
-  return Math.max(differenceInDays(Date.now(), created), 1)
 }
