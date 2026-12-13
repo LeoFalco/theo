@@ -14,38 +14,44 @@ repository's standards.
 
 Follow these steps to create a Pull Request:
 
-1.  **Branch Management**: **CRITICAL:** Ensure you are NOT working on the
+1. **Branch Management**: **CRITICAL:** Ensure you are NOT working on the
     default branch. Do not assume it is `main` — this repository uses `master`.
     - Resolve it instead of hardcoding it:
+
       ```bash
       git symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||'
       ```
+
     - Run `git branch --show-current` and compare the two.
     - If you are on the default branch, you MUST create and switch to a new
       descriptive branch:
+
       ```bash
       git checkout -b <new-branch-name>
       ```
 
-2.  **Commit Changes**: Verify that all intended changes are committed.
+2. **Commit Changes**: Verify that all intended changes are committed.
     - Run `git status` to check for unstaged or uncommitted changes.
     - If there are uncommitted changes, stage and commit them with a descriptive
       message before proceeding. NEVER commit directly to the default branch.
+
       ```bash
       git add .
       git commit -m "type(scope): description"
       ```
 
-3.  **Locate Template**: Search for a pull request template in the repository.
+3. **Locate Template**: Search for a pull request template in the repository.
     - Check `.github/pull_request_template.md`
     - Check `.github/PULL_REQUEST_TEMPLATE.md`
     - If multiple templates exist (e.g., in `.github/PULL_REQUEST_TEMPLATE/`),
-      ask the user which one to use or select the most appropriate one based on
-      the context (e.g., `bug_fix.md` vs `feature.md`).
+      pick the one whose name matches the change type from the branch name and
+      commits (e.g., `fix/*` or `fix:` → `bug_fix.md`, `feat/*` or `feat:` →
+      `feature.md`). Ask the user only when no template matches or more than
+      one does.
 
-4.  **Read Template**: Read the content of the identified template file.
+4. **Read Template**: Read the content of the identified template file.
 
-5.  **Draft Description**: Create a PR description that strictly follows the
+5. **Draft Description**: Create a PR description that strictly follows the
     template's structure.
     - **Headings**: Keep all headings from the template.
     - **Checklists**: Review each item. Mark with `[x]` if completed. If an item
@@ -57,16 +63,19 @@ Follow these steps to create a Pull Request:
     - **Related Issues**: Link any issues fixed or related to this PR (e.g.,
       "Fixes #123").
 
-6.  **Preflight Check**: Before creating the PR, run the lint and test suites.
+6. **Preflight Check**: Before creating the PR, run the lint and test suites.
+
     ```bash
     bun run lint
     bun run test
     ```
+
     If any checks fail, address the issues before proceeding to create the PR.
 
-7.  **Push Branch**: Push the current branch to the remote repository.
+7. **Push Branch**: Push the current branch to the remote repository.
     **CRITICAL SAFETY RAIL:** Double-check your branch name before pushing.
     NEVER push if the current branch is the default one.
+
     ```bash
     # Verify the current branch is not the default branch
     git branch --show-current
@@ -74,9 +83,10 @@ Follow these steps to create a Pull Request:
     git push -u origin HEAD
     ```
 
-8.  **Create PR**: Use the `gh` CLI to create the PR. To avoid shell escaping
+8. **Create PR**: Use the `gh` CLI to create the PR. To avoid shell escaping
     issues with multi-line Markdown, write the description to a temporary file
     first.
+
     ```bash
     # 1. Write the drafted description to a temporary file
     # 2. Create the PR using the --body-file flag
@@ -84,6 +94,7 @@ Follow these steps to create a Pull Request:
     # 3. Remove the temporary file
     rm <temp_file_path>
     ```
+
     - **Title**: Ensure the title follows the
       [Conventional Commits](https://www.conventionalcommits.org/) format if the
       repository uses it (e.g., `feat(ui): add new button`,
