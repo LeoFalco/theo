@@ -2,16 +2,23 @@
 
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
-import ora from 'ora'
-import { githubFacade } from '../../core/githubFacade.js'
-import { fetchAzureMergedPRs } from '../../modules/merged-data-azure.js'
-import { fetchMergedPRs } from '../../modules/merged-data.js'
-import { getRemoteInfo } from '../pr/remote.js'
-import { promptFrom, promptTeam, promptTo } from '../../utils/prompt.js'
-import { sleep } from '../../utils/sleep.js'
-import { authorLabel, coloredConclusion, coloredStatus } from '../../utils/utils.js'
+import { getRemoteInfo } from '../../core/remote.js'
+import { promptTeam } from '../../core/teams.js'
+import { promptFrom, promptTo } from '../../utils/prompt.js'
+import { authorLabel, truncate } from '../../utils/pulls.js'
+import * as azure from './azure.js'
+import * as github from './github.js'
 
-class PrMergedCommand {
+/**
+ * Same shape on both forges.
+ * @typedef {Object} MergedPull
+ * @property {string} url
+ * @property {string} title
+ * @property {{ login?: string, name?: string }} author
+ * @property {string} mergedAt - 'yyyy-MM-dd HH:mm' in America/Sao_Paulo
+ */
+
+class MergedCommand {
   /**
    *
    * @param {Object} param
@@ -37,148 +44,55 @@ class PrMergedCommand {
   async action (options) {
     const remoteInfo = await getRemoteInfo()
 
-    if (remoteInfo?.provider === 'azure') {
-      return this.runAzure({ options, remoteInfo })
-    }
-
-    console.log('List pull requests options', options)
-
-    const { name: team, members } = await promptTeam(options, { provider: 'github' })
+    const { name: team, members } = await promptTeam(options, remoteInfo)
     const from = await promptFrom(options)
     const to = await promptTo(options)
 
     console.log('Analisando PRs do time', team, 'entre', from, 'e', to)
 
-    const { pulls } = await fetchMergedPRs(team, members, from, to)
-
-    await this.render({ pulls })
-
-    await startPublishPooling(pulls)
-  }
-
-  /**
-   * @param {Object} params
-   * @param {Object} params.options
-   * @param {import('../pr/remote.js').RemoteInfo} params.remoteInfo
-   */
-  async runAzure ({ options, remoteInfo }) {
-    const from = await promptFrom(options)
-    const to = await promptTo(options)
-
-    const { name: team, members } = await promptTeam(options, {
-      provider: 'azure',
-      organizationUrl: remoteInfo.organizationUrl,
-      project: remoteInfo.project
-    })
-
-    const spinner = process.stdout.isTTY ? ora('buscando pull requests no Azure DevOps...').start() : null
-
-    const { pulls } = await fetchAzureMergedPRs(remoteInfo, from, to, members)
-    for (const pull of pulls) {
-      pull.team = team
+    if (remoteInfo?.provider === 'azure') {
+      render(mergedBetween(await azure.fetchMergedPulls({ remoteInfo, members }), from, to))
+      return
     }
 
-    spinner?.succeed(`${pulls.length} pull request(s) publicados do time ${team} em ${remoteInfo.project}/${remoteInfo.repository}`)
-
-    await this.render({ pulls })
-  }
-
-  /**
-   * @param {Object} params
-   * @param {Array<Record<string, any>>} params.pulls
-   */
-  async render ({ pulls }) {
-    console.log('')
-    console.log('PRs publicados')
-    console.log(chalkTable({
-      columns: [
-        { field: 'link', name: chalk.green('Link') },
-        { field: 'author', name: chalk.green('Author') },
-        { field: 'title', name: chalk.green('Title') },
-        { field: 'mergedAt', name: chalk.green('Merged At') }
-      ]
-    }, pulls.map(pull => {
-      return {
-        mergedAt: pull.mergedAt,
-        link: pull.url,
-        title: pull.title,
-        author: authorLabel(pull.author),
-        team: pull.team
-      }
-    })))
-  }
-}
-
-async function startPublishPooling (pulls) {
-  console.log('Iniciando pooling de publicação')
-  console.log('')
-
-  pulls = uniqueByRepository(pulls)
-
-  const updatedRepositoryNames = pulls.map(pull => pull.repository.name)
-  console.log('Repositórios alterados:')
-  for (const updatedRepositoryName of updatedRepositoryNames) {
-    console.log(' -', updatedRepositoryName)
-  }
-
-  console.log('')
-
-  const deadline = Date.now() + 5 * 60 * 1000
-
-  while (true) {
-    for (const pull of pulls) {
-      const extractOwnerAndRepo = pull.url.match(/https:\/\/github\.com\/(?<owner>.+?)\/(?<repo>.+?)\//)?.groups || {}
-      const owner = extractOwnerAndRepo.owner
-      const repo = extractOwnerAndRepo.repo
-
-      if (pull.isPublishing === undefined || pull.isPublishing === true) {
-        const job = await githubFacade.listWorkflowJobs({
-          owner,
-          repo,
-          branch: pull.baseRefName
-        })
-        pull.isPublishing = job ? job.status !== 'completed' : false
-        pull.status = job?.status
-        pull.conclusion = job?.conclusion
-        pull.job_url = job?.html_url
-      }
-
-      console.log([coloredStatus(pull.status), coloredConclusion(pull.conclusion)].join(' '), pull.url, pull.job_url)
-    }
-
-    const isAllDone = pulls.every((pull) => !pull.isPublishing)
-
-    if (isAllDone) {
-      console.log('')
-      console.log(new Date().toISOString(), 'All jobs are completed!')
-      console.log('')
-      break
-    }
-    if (Date.now() >= deadline) {
-      console.log('')
-      console.log(new Date().toISOString(), 'Gave up waiting for the jobs after 5 minutes')
-      console.log('')
-      break
-    }
-    console.log(new Date().toISOString(), 'Some PRs are still being published waiting...')
-    await sleep(1000)
-
-    const cleanLinesCount = pulls.length + 1
-    // moveCursor only exists when stdout is a terminal
-    process.stdout.moveCursor?.(0, -cleanLinesCount)
+    const pulls = mergedBetween(await github.fetchMergedPulls({ members, from, to }), from, to)
+    render(pulls)
+    // the deploys run on GitHub Actions, there is nothing to follow on Azure
+    await github.watchPublish(pulls)
   }
 }
 
 /**
- * @param {Array<Record<string, any>>} pulls
- * @returns {Array<Record<string, any>>} the first pull of each repository, sorted by repository name
+ * Pulls merged on a Sao Paulo day of the range, oldest first.
+ * @template {MergedPull} T
+ * @param {T[]} pulls
+ * @param {string} from - 'yyyy-MM-dd'
+ * @param {string} to - 'yyyy-MM-dd'
+ * @returns {T[]}
  */
-function uniqueByRepository (pulls) {
-  const byRepository = new Map()
-  for (const pull of pulls) {
-    if (!byRepository.has(pull.repository.name)) byRepository.set(pull.repository.name, pull)
-  }
-  return [...byRepository.values()].sort((a, b) => a.repository.name.localeCompare(b.repository.name))
+export function mergedBetween (pulls, from, to) {
+  return pulls
+    .filter((pull) => pull.mergedAt.slice(0, 10) >= from && pull.mergedAt.slice(0, 10) <= to)
+    .sort((left, right) => left.mergedAt.localeCompare(right.mergedAt))
 }
 
-export default new PrMergedCommand()
+/** @param {MergedPull[]} pulls */
+function render (pulls) {
+  console.log('')
+  console.log('PRs publicados')
+  console.log(chalkTable({
+    columns: [
+      { field: 'link', name: chalk.green('Link') },
+      { field: 'author', name: chalk.green('Author') },
+      { field: 'title', name: chalk.green('Title') },
+      { field: 'mergedAt', name: chalk.green('Merged At') }
+    ]
+  }, pulls.map((pull) => ({
+    mergedAt: pull.mergedAt,
+    link: pull.url,
+    title: truncate(pull.title, 83),
+    author: authorLabel(pull.author)
+  }))))
+}
+
+export default new MergedCommand()

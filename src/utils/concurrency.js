@@ -1,7 +1,6 @@
 // @ts-check
 
 /**
- * Maps over items running at most `limit` tasks at the same time.
  * Results keep the order of the input, regardless of the order they settle in.
  *
  * @template Item, Result

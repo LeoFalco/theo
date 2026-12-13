@@ -1,69 +1,13 @@
 // @ts-check
 
 import inquirer from 'inquirer'
-import { fetchTeams, resolveTeamMembers } from '../core/teams.js'
-import { dateFilter, dateValidator } from '../core/validators.js'
 import { relativeDay, saoPauloDay } from './date.js'
 
-/**
- * Resolves the team to analyze, researching the teams of the organization at
- * selection time (github org teams via `gh`, azure devops teams via `az`).
- *
- * @param {Object} options
- * @param {string | undefined} options.team
- * @param {import('../core/teams.js').TeamSource} source
- * @returns {Promise<{ name: string, slug?: string, members: string[] }>}
- */
-export async function promptTeam (options, source) {
-  const teams = await fetchTeams(source)
+/** @param {string} input */
+const dateValidator = (input) => Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true
 
-  if (teams.length === 0) {
-    throw new Error('Nenhum time encontrado para a organização.')
-  }
-
-  const picked = options?.team && teams.find((team) => matchesTeam(team, options.team))
-
-  if (!picked) {
-    if (options?.team) {
-      console.warn(`Time ${options.team} não encontrado, por favor selecione um time da lista abaixo`)
-    }
-
-    // @ts-ignore
-    const { team } = await inquirer.prompt([
-      {
-        type: 'select',
-        message: 'Por favor selecione o time que deseja analisar',
-        name: 'team',
-        choices: teams.map((team) => team.name),
-        default: teams[0]?.name
-      }
-    ])
-
-    const selected = teams.find((candidate) => candidate.name === team)
-
-    return {
-      name: team,
-      slug: selected?.slug,
-      members: await resolveTeamMembers(source, selected || { name: team })
-    }
-  }
-
-  return {
-    name: picked.name,
-    slug: picked.slug,
-    members: await resolveTeamMembers(source, picked)
-  }
-}
-
-/**
- * @param {import('../core/teams.js').Team} team
- * @param {string} name
- * @returns {boolean}
- */
-function matchesTeam (team, name) {
-  const target = String(name || '').toLowerCase()
-  return team.name.toLowerCase() === target || (team.slug || '').toLowerCase() === target
-}
+/** @param {string} input */
+const dateFilter = (input) => new Date(input).toISOString().slice(0, 10)
 
 /**
  * @param {{ from?: string, to?: string }} options

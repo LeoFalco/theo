@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'bun:test'
-import { NO_OWN_COMMITS, countUnmergedCommits, listFirstParents, listLocalBranches, pushRefs } from '../../src/commands/repo-clean/index.js'
-import { isProtectedBranch } from '../../src/core/default-branch.js'
+import { NO_OWN_COMMITS, countUnmergedCommits, listFirstParents, listLocalBranches } from '../../src/commands/repo-clean/index.js'
+import { isSharedBranch, pushRefs } from '../../src/core/git.js'
 
 const originalCwd = process.cwd()
 let dir = ''
@@ -127,9 +127,9 @@ test('pushRefs reports a branch updated on the remote after the fetch as rejecte
   }
 })
 
-test('isProtectedBranch covers the shared branches and wiki/, not feature branches', () => {
-  for (const branch of ['main', 'master', 'develop', 'qa', 'production', 'staging', 'homolog', 'preview', 'development', 'wiki/master']) {
-    assert.equal(isProtectedBranch(branch), true, branch)
+test('isSharedBranch covers the default branch whatever its name and wiki/, not feature branches', () => {
+  for (const branch of ['trunk', 'main', 'wiki/master']) {
+    assert.equal(isSharedBranch(branch, 'trunk'), true, branch)
   }
-  assert.equal(isProtectedBranch('feat/qa'), false)
+  assert.equal(isSharedBranch('feat/qa', 'trunk'), false)
 })

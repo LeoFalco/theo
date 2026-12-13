@@ -1,7 +1,7 @@
 import { $ } from '../../core/exec.js'
-import { fetchRunInfo } from '../watch/index.js'
+import { findPushRun } from '../../core/github.js'
 
-class PreviewCommand {
+class CancelCommand {
   install ({ program }) {
     program
       .command('cancel')
@@ -10,12 +10,10 @@ class PreviewCommand {
   }
 
   async action () {
-    const currentCommitSha = await $('git rev-parse HEAD')
-
-    const { databaseId } = await fetchRunInfo(currentCommitSha)
+    const { databaseId } = await findPushRun(await $('git rev-parse HEAD'))
 
     await $(`gh run cancel ${databaseId}`)
   }
 }
 
-export default new PreviewCommand()
+export default new CancelCommand()

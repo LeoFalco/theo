@@ -1,9 +1,9 @@
 import { $ } from '../../core/exec.js'
 import open from 'open'
-import { info, warn } from '../../core/patch-console-log.js'
-import { sleep } from '../../utils/sleep.js'
+import { findPushRun } from '../../core/github.js'
+import { info } from '../../core/patch-console-log.js'
 
-class PreviewCommand {
+class WatchCommand {
   install ({ program }) {
     program
       .command('watch')
@@ -13,9 +13,7 @@ class PreviewCommand {
   }
 
   async action (options) {
-    const currentCommitSha = await $('git rev-parse HEAD')
-
-    const { databaseId, url, name } = await fetchRunInfo(currentCommitSha)
+    const { databaseId, url, name } = await findPushRun(await $('git rev-parse HEAD'))
 
     if (options.web) {
       info(`Opening ${url} in browser`)
@@ -27,22 +25,4 @@ class PreviewCommand {
   }
 }
 
-export async function fetchRunInfo (commitSha, retries = 0) {
-  // right after a push GitHub takes a few seconds to create the run
-  await sleep(1000)
-  const [run] = await $(`gh run list --commit ${commitSha} --event push --json databaseId,url,name`, { json: true })
-
-  if (run) {
-    return run
-  }
-
-  if (retries >= 3) {
-    throw new Error('Failed to get url after 3 retries')
-  }
-
-  warn(`Failed to get url, retrying ${retries + 1}`)
-
-  return fetchRunInfo(commitSha, retries + 1)
-}
-
-export default new PreviewCommand()
+export default new WatchCommand()

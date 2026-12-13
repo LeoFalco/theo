@@ -36,7 +36,6 @@ export async function listWorkTrees () {
 }
 
 /**
- * Finds the worktree the command is running from, even from one of its subfolders.
  * @template {{ path: string }} T
  * @param {T[]} workTrees
  * @returns {Promise<T | undefined>}

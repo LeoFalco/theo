@@ -2,7 +2,7 @@ import chalk from 'chalk'
 import inquirer from 'inquirer'
 import ora from 'ora'
 import { getOctokit } from '../../core/octokit.js'
-import { getRemoteInfo } from '../pr/remote.js'
+import { getRemoteInfo } from '../../core/remote.js'
 import { info } from '../../core/patch-console-log.js'
 
 const { green, yellow, red, gray, bold } = chalk
@@ -148,7 +148,7 @@ export function assessRisk (pr, ciStatus, onlyManifestFiles, commitMessage) {
 }
 
 // Uma busca traz todos os PRs com o que a avaliação de risco precisa: arquivos, primeiro
-// commit e checks do último commit. Antes eram 4 chamadas REST por PR, um PR de cada vez.
+// commit e checks do último commit.
 const DEPENDABOT_PRS_QUERY = `
   query ($searchQuery: String!, $cursor: String) {
     search(type: ISSUE, query: $searchQuery, first: 50, after: $cursor) {

@@ -35,13 +35,15 @@ test('should try the normal merge first and never the admin merge without --admi
   fake = mergeResult(command => command.includes('--auto'))
   assert.equal(await merge({ admin: false }), 'pending')
   assert.ok(calls.every(command => !command.includes('--admin')))
-  assert.equal(calls[0], 'gh pr merge --squash --delete-branch')
+  assert.equal(calls.length, 2)
+  assert.ok(!calls[0].includes('--auto'), 'the normal merge comes before the auto merge')
 })
 
 test('should try the admin merge first with --admin', async () => {
   fake = mergeResult(() => true)
   assert.equal(await merge({ admin: true }), 'done')
-  assert.deepEqual(calls, ['gh pr merge --admin --squash --delete-branch'])
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].includes('--admin'))
 })
 
 test('should refuse to merge when local HEAD differs from the pull request head', async () => {

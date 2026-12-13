@@ -1,6 +1,8 @@
 // @ts-check
 
+import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
+import { currentBranch as readCurrentBranch, resolveDefaultBranch } from '../../core/git.js'
 import chalk from 'chalk'
 import { promptConfirm } from '../../utils/prompt.js'
 import { sleep } from '../../utils/sleep.js'
@@ -37,15 +39,15 @@ class PrMergeCommand {
     const [{ url: prUrl, headRefOid: prHead }, localHead, defaultBranch, currentBranch] = await Promise.all([
       $('gh pr view --json url,headRefOid', { json: true, loading: false, disableLog: true }),
       $('git rev-parse HEAD', { loading: false, disableLog: true }),
-      $('gh repo view --json defaultBranchRef --jq .defaultBranchRef.name', { loading: false, disableLog: true }),
-      $('git branch --show-current', { loading: false, disableLog: true })
+      resolveDefaultBranch(),
+      readCurrentBranch()
     ])
 
     console.log(blue(`Pull request ${prUrl}`))
 
     // the merge deletes the local branch, so an unpushed commit would be lost
     if (prHead !== localHead) {
-      throw new Error(`Local HEAD ${localHead} differs from the pull request head ${prHead}, push (or pull) first`)
+      throw new UserError(`Local HEAD ${localHead} differs from the pull request head ${prHead}, push (or pull) first`)
     }
 
     console.log(blue(`Ready to merge branch ${currentBranch} into ${defaultBranch}`))
@@ -111,58 +113,29 @@ class PrMergeCommand {
  * @param {boolean} options.admin
  */
 export async function merge ({ admin }) {
-  const adminMerge = {
-    name: 'admin',
-    command: 'gh pr merge --admin --squash --delete-branch',
-    message: 'Trying admin merge',
-    failMessage: 'Admin merge failed',
-    successMessage: 'Admin merge completed',
-    mergeStatus: 'done'
-  }
   const mergeTypes = [
     // admin skips failing checks and missing reviews, so it only runs when asked for
-    ...(admin ? [adminMerge] : []),
-    {
-      name: 'normal',
-      command: 'gh pr merge --squash --delete-branch',
-      message: 'Trying normal merge',
-      failMessage: 'Normal merge failed',
-      successMessage: 'Normal merge completed',
-      mergeStatus: 'done'
-    },
-    {
-      name: 'auto',
-      command: 'gh pr merge --squash --auto --delete-branch',
-      message: 'Trying auto merge',
-      failMessage: 'Auto merge failed',
-      successMessage: 'Auto merge enabled',
-      mergeStatus: 'pending'
-    }
+    ...(admin ? [{ name: 'admin', flags: ['--admin'], mergeStatus: 'done' }] : []),
+    { name: 'normal', flags: [], mergeStatus: 'done' },
+    { name: 'auto', flags: ['--auto'], mergeStatus: 'pending' }
   ]
 
-  for (const mergeType of mergeTypes) {
-    console.log(blue(mergeType.message))
-    const result = await $(mergeType.command, {
-      stdio: 'pipe',
+  for (const { name, flags, mergeStatus } of mergeTypes) {
+    console.log(blue(`Trying ${name} merge`))
+    const result = await $(['gh', 'pr', 'merge', ...flags, '--squash', '--delete-branch'], {
       reject: false,
       returnProperty: 'all',
       loading: false
     })
 
-    // @ts-ignore
-    if (result.exitCode !== 0) {
-      console.log(yellow(mergeType.failMessage))
-      // @ts-ignore
-      console.log(red(result.stderr))
+    if (result.exitCode === 0) {
+      console.log(green(mergeStatus === 'pending' ? 'Auto merge enabled' : `${name} merge completed`))
+      console.log(result.stdout)
+      return mergeStatus
     }
 
-    // @ts-ignore
-    if (result.exitCode === 0) {
-      console.log(green(mergeType.successMessage))
-      // @ts-ignore
-      console.log(result.stdout)
-      return mergeType.mergeStatus
-    }
+    console.log(yellow(`${name} merge failed`))
+    console.log(red(result.stderr))
   }
 
   console.log(yellow('All merge types failed'))
@@ -171,8 +144,6 @@ export async function merge ({ admin }) {
 }
 
 /**
- * Watches the checks, then waits for auto-merge to land the pull request.
- *
  * @param {Object} options
  * @param {string} options.currentBranch
  * @returns {Promise<boolean>} whether the pull request got merged

@@ -1,13 +1,12 @@
 import { $ } from '../../core/exec.js'
 import chalk from 'chalk'
 import { info } from '../../core/patch-console-log.js'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import packageJSON from '../../../package.json'
 const { version } = packageJSON
 
 const { cyan } = chalk
-class RebaseCommand {
+class VersionCommand {
   install ({ program }) {
     program
       .command('version')
@@ -16,9 +15,9 @@ class RebaseCommand {
   }
 
   async action () {
-    const workTree = join(homedir(), '.theo')
+    const workTree = join(import.meta.dir, '..', '..', '..')
     const gitDir = join(workTree, '.git')
-    const format = '%H%n%an%n%ad%n%s' // hash \n author \n date \n message
+    const format = '%H%n%an%n%ad%n%s'
 
     const lastCommit = await $(['git', '--git-dir', gitDir, '--work-tree', workTree, 'log', '-n', '1', `--format=${format}`, '--date=iso'])
 
@@ -32,4 +31,4 @@ class RebaseCommand {
   }
 }
 
-export default new RebaseCommand()
+export default new VersionCommand()

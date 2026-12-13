@@ -4,32 +4,29 @@ import chalk from 'chalk'
 import { format } from 'date-fns/format'
 import open from 'open'
 import { $ } from '../../core/exec.js'
-import { error, info, warn } from '../../core/patch-console-log.js'
-import { resolveBranch } from './approve.js'
-import { parsePullRequestId, runAzureCommand, shortRefName } from './azure.js'
-import { buildAzurePullRequestUrl, getRemoteInfo } from './remote.js'
+import { info, warn } from '../../core/patch-console-log.js'
+import { listPullRequests, pullRequestUrl, shortRefName, showPullRequest } from '../../core/azure.js'
+import { resolveTarget } from './target.js'
 
 const { bold, cyan, dim, green, red, yellow } = chalk
 
 const GITHUB_JSON_FIELDS = 'number,title,state,isDraft,author,headRefName,baseRefName,mergeable,reviewDecision,url'
 
-// projecting the fields we print stops the azure cli from dropping every accented character of
-// the response — it only does that when the command runs without --query
-const SHOW_QUERY = '{'
-  + 'pullRequestId:pullRequestId,'
-  + 'title:title,'
-  + 'status:status,'
-  + 'isDraft:isDraft,'
-  + 'creationDate:creationDate,'
-  + 'sourceRefName:sourceRefName,'
-  + 'targetRefName:targetRefName,'
-  + 'createdBy:createdBy,'
-  + 'mergeStatus:mergeStatus,'
-  + 'mergeFailureMessage:mergeFailureMessage,'
-  + 'autoCompleteSetBy:autoCompleteSetBy,'
-  + 'reviewers:reviewers,'
-  + 'repository:repository'
-  + '}'
+const AZURE_FIELDS = [
+  'pullRequestId',
+  'title',
+  'status',
+  'isDraft',
+  'creationDate',
+  'sourceRefName',
+  'targetRefName',
+  'createdBy',
+  'mergeStatus',
+  'mergeFailureMessage',
+  'autoCompleteSetBy',
+  'reviewers',
+  'repository'
+]
 
 const AZURE_VOTE_LABELS = {
   '10': green('approved'),
@@ -54,43 +51,15 @@ const AZURE_STATUS_LABELS = {
  * @param {string} options.status
  */
 export async function viewAction (options) {
-  const remoteInfo = await getRemoteInfo()
+  const { remoteInfo, pullRequestId, branch } = await resolveTarget(options)
 
-  if (!remoteInfo) {
-    error('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
-    process.exit(1)
+  if (remoteInfo.provider === 'github') {
+    await viewGithubPullRequest({ target: String(pullRequestId ?? branch), options })
+  } else if (pullRequestId) {
+    await viewAzurePullRequestById({ remoteInfo, pullRequestId, options })
+  } else {
+    await viewAzurePullRequest({ remoteInfo, branch: String(branch), options })
   }
-
-  if (options.id != null) {
-    if (options.branch) {
-      error('use either the pull request number or --branch, not both')
-      process.exit(1)
-    }
-
-    const pullRequestId = parsePullRequestId(options.id)
-
-    if (!pullRequestId) {
-      error(`invalid pull request number: ${options.id}`)
-      process.exit(1)
-    }
-
-    if (remoteInfo.provider === 'azure') {
-      await viewAzurePullRequestById({ remoteInfo, pullRequestId, options })
-      return
-    }
-
-    await viewGithubPullRequest({ target: String(pullRequestId), options })
-    return
-  }
-
-  const branch = await resolveBranch(options)
-
-  if (remoteInfo.provider === 'azure') {
-    await viewAzurePullRequest({ remoteInfo, branch, options })
-    return
-  }
-
-  await viewGithubPullRequest({ target: branch, options })
 }
 
 /**
@@ -109,33 +78,13 @@ async function viewGithubPullRequest ({ target, options }) {
     disableLog: true,
     reject: false,
     returnProperty: 'all'
-  }).catch(() => ({ success: false }))
+  })
 
   if (!result.success) process.exitCode = 1
 }
 
 async function viewAzurePullRequestById ({ remoteInfo, pullRequestId, options }) {
-  if (options.web) {
-    const url = buildAzurePullRequestUrl(remoteInfo, pullRequestId)
-    info(`opening ${url}`)
-    await open(url)
-    return
-  }
-
-  const pullRequest = await runAzureCommand([
-    'az',
-    'repos',
-    'pr',
-    'show',
-    '--id',
-    String(pullRequestId),
-    '--org',
-    String(remoteInfo.organizationUrl),
-    '--query',
-    SHOW_QUERY,
-    '--output',
-    'json'
-  ])
+  const pullRequest = await showPullRequest(remoteInfo, pullRequestId, AZURE_FIELDS)
 
   if (!pullRequest?.pullRequestId) {
     warn(`pull request #${pullRequestId} not found in ${remoteInfo.owner}`)
@@ -150,12 +99,18 @@ async function viewAzurePullRequestById ({ remoteInfo, pullRequestId, options })
 
   // pull request ids are unique across the organization, so the id may belong to another
   // repository — the url has to follow the payload, not the current remote
-  printAzurePullRequest({ pullRequest, remoteInfo: resolveRepositoryInfo({ remoteInfo, pullRequest }) })
+  const repositoryInfo = resolveRepositoryInfo({ remoteInfo, pullRequest })
+
+  if (options.web) {
+    const url = pullRequestUrl(repositoryInfo, pullRequestId)
+    info(`opening ${url}`)
+    await open(url)
+    return
+  }
+
+  printAzurePullRequest({ pullRequest, remoteInfo: repositoryInfo })
 }
 
-/**
- * Points the url at the repository the pull request actually lives in.
- */
 function resolveRepositoryInfo ({ remoteInfo, pullRequest }) {
   const repository = pullRequest.repository
 
@@ -169,26 +124,7 @@ function resolveRepositoryInfo ({ remoteInfo, pullRequest }) {
 }
 
 async function viewAzurePullRequest ({ remoteInfo, branch, options }) {
-  const pullRequests = await runAzureCommand([
-    'az',
-    'repos',
-    'pr',
-    'list',
-    '--org',
-    remoteInfo.organizationUrl,
-    '--project',
-    remoteInfo.project,
-    '--repository',
-    remoteInfo.repository,
-    '--source-branch',
-    branch,
-    '--status',
-    options.status,
-    '--query',
-    `[].${SHOW_QUERY}`,
-    '--output',
-    'json'
-  ])
+  const pullRequests = await listPullRequests(remoteInfo, { fields: AZURE_FIELDS, status: options.status, sourceBranch: branch })
 
   if (!pullRequests.length) {
     warn(`no pull request found for branch '${branch}' in ${remoteInfo.project}/${remoteInfo.repository}`)
@@ -196,7 +132,6 @@ async function viewAzurePullRequest ({ remoteInfo, branch, options }) {
     return
   }
 
-  // active pull requests first, then the most recent ones
   pullRequests.sort((left, right) => {
     return statusRank(left) - statusRank(right) || right.pullRequestId - left.pullRequestId
   })
@@ -207,7 +142,7 @@ async function viewAzurePullRequest ({ remoteInfo, branch, options }) {
   }
 
   if (options.web) {
-    const url = buildAzurePullRequestUrl(remoteInfo, pullRequests[0].pullRequestId)
+    const url = pullRequestUrl(remoteInfo, pullRequests[0].pullRequestId)
     info(`opening ${url}`)
     await open(url)
     return
@@ -233,7 +168,7 @@ function printAzurePullRequest ({ pullRequest, remoteInfo }) {
     ? `set by ${pullRequest.autoCompleteSetBy.displayName}`
     : dim('off'))
   printField('reviewers', formatReviewers(pullRequest.reviewers))
-  printField('url', cyan(buildAzurePullRequestUrl(remoteInfo, pullRequest.pullRequestId)))
+  printField('url', cyan(pullRequestUrl(remoteInfo, pullRequest.pullRequestId)))
 }
 
 function printField (label, value) {

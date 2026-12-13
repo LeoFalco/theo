@@ -4,7 +4,6 @@ import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 import { $ } from '../../core/exec.js'
 import { requireGithubOrg } from '../../core/env.js'
-import { parseJsonArray } from '../../core/teams.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -61,8 +60,6 @@ class ReposCommand {
 }
 
 /**
- * Imprime o resumo de vulnerabilidades por severidade e o total, com o delta
- * em relacao ao ultimo run integro. Mostra sempre as 4 severidades, mesmo em 0.
  * @param {{ total: number, critical: number, high: number, medium: number, low: number }} totals
  * @param {{ total: number, critical: number, high: number, medium: number, low: number } | null} previous
  */
@@ -82,8 +79,6 @@ function printSummary (totals, previous) {
 }
 
 /**
- * Busca os repositórios da org em que o usuário tem permissão de merge,
- * ordenados por nome.
  * @returns {Promise<Array<{ repo: string, permission: string }>>}
  */
 async function fetchMergeableRepos () {
@@ -105,7 +100,6 @@ async function fetchMergeableRepos () {
 }
 
 /**
- * Enriquece a linha do repositorio com a contagem de vulnerabilidades.
  * So consulta o Dependabot quando o usuario e admin (a API exige esse acesso).
  * Mantem `counts` na linha para permitir a ordenacao por severidade e a
  * agregacao final; `failed` sinaliza falha de API para nao gravar o snapshot.
@@ -122,8 +116,6 @@ async function withVulnerabilities (row) {
 }
 
 /**
- * Agrega os counts por severidade das linhas com dados disponiveis.
- * Linhas sem counts (sem admin ou Dependabot desligado) sao ignoradas.
  * @param {Array<{ counts: Record<string, number> | null }>} rows
  * @returns {{ total: number, critical: number, high: number, medium: number, low: number }}
  */
@@ -142,8 +134,6 @@ export function sumTotals (rows) {
 }
 
 /**
- * Formata a variacao de um valor em relacao ao run anterior.
- * Retorna string vazia quando nao ha baseline ou quando nada mudou.
  * @param {number} current
  * @param {number | null | undefined} previous
  * @returns {string}
@@ -157,14 +147,13 @@ export function formatDelta (current, previous) {
   return chalk.red(` (-${Math.abs(diff)})`)
 }
 
-export const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.json')
+const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.json')
 
 /**
  * Le o snapshot de totais do ultimo run integro.
- * Retorna null quando o arquivo nao existe ou esta corrompido.
  * @returns {Promise<{ total: number, critical: number, high: number, medium: number, low: number } | null>}
  */
-export async function readPreviousTotals () {
+async function readPreviousTotals () {
   try {
     const content = await readFile(SNAPSHOT_PATH, { encoding: 'utf8' })
     const parsed = JSON.parse(content)
@@ -176,19 +165,15 @@ export async function readPreviousTotals () {
 }
 
 /**
- * Grava os totais do run atual como novo snapshot.
  * @param {{ total: number, critical: number, high: number, medium: number, low: number }} totals
  * @returns {Promise<void>}
  */
-export async function writePreviousTotals (totals) {
+async function writePreviousTotals (totals) {
   await mkdir(dirname(SNAPSHOT_PATH), { recursive: true })
   await writeFile(SNAPSHOT_PATH, JSON.stringify(totals))
 }
 
 /**
- * Ordena as linhas colocando primeiro quem tem mais vulnerabilidades de alta
- * severidade, comparando critical, high, medium e low nessa ordem. Linhas sem
- * contagem (sem admin ou Dependabot indisponível) vão para o fim.
  * @param {{ counts: Record<string, number> | null }} a
  * @param {{ counts: Record<string, number> | null }} b
  * @returns {number}
@@ -205,7 +190,6 @@ function bySeverityDesc (a, b) {
 }
 
 /**
- * Conta os Dependabot alerts abertos de um repositorio, agrupados por severidade.
  * Diferencia "sem dados" (Dependabot desligado / sem acesso: 404 ou 403) de
  * "falha de API" (rede, 5xx, rate limit), para nao envenenar a baseline.
  * @param {string} repo
@@ -223,7 +207,8 @@ async function countVulnerabilities (repo) {
     return { counts: null, failed: !noData }
   }
 
-  const alerts = parseJsonArray(result.stdout)
+  /** @type {any[]} */
+  const alerts = JSON.parse(result.stdout || '[]')
   /** @type {Record<string, number>} */
   const counts = { total: alerts.length }
   for (const { key } of SEVERITIES) {
@@ -233,7 +218,6 @@ async function countVulnerabilities (repo) {
 }
 
 /**
- * Formata a contagem de vulnerabilidades para exibição na tabela.
  * @param {Record<string, number> | null} counts
  * @returns {string}
  */

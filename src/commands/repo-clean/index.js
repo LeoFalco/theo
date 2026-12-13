@@ -5,12 +5,11 @@ import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
 import { error, info, warn } from '../../core/patch-console-log.js'
 import { findCurrentWorkTree, listWorkTrees } from '../../core/worktrees.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
+import { assertCleanWorkingTree, currentBranch, isSharedBranch, listRemoteBranches, pushRefs, refExists, resolveDefaultBranch, summarizeGitError, userEmail } from '../../core/git.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 
 const { bold, cyan, dim, green, red, yellow } = chalk
 
-/** How many read-only `git` processes run at the same time. */
 const GIT_CONCURRENCY = 8
 
 /** @typedef {Awaited<ReturnType<typeof listWorkTrees>>[number]} WorkTree */
@@ -41,22 +40,18 @@ class RepoCleanCommand {
 
   /** @param {{ baseBranch?: string, yes?: boolean }} options */
   async action (options) {
-    if (await hasUncommittedChanges()) {
-      error('Working tree sujo — faça commit ou stash antes de rodar repo clean.')
-      process.exitCode = 1
-      return
-    }
+    await assertCleanWorkingTree()
 
-    const currentBranchName = await $('git rev-parse --abbrev-ref HEAD')
+    const currentBranchName = await currentBranch()
     await $('git fetch --all --prune')
 
     // A branch default do remote é a de produção: serve de referência, mas nunca é
     // rebaseada nem deletada. Quando existe `develop`, é ela que agrega o time.
     const defaultBranch = await resolveDefaultBranch()
-    const baseBranch = options.baseBranch || (await remoteBranchExists('develop') ? 'develop' : defaultBranch)
+    const baseBranch = options.baseBranch || (await refExists('refs/remotes/origin/develop') ? 'develop' : defaultBranch)
 
-    const isProtected = (/** @type {string} */ branch) => branch === defaultBranch || branch === baseBranch || isProtectedBranch(branch)
-    const userEmail = await $('git config user.email', { disableLog: true, loading: false, reject: false }) || ''
+    const isProtected = (/** @type {string} */ branch) => branch === baseBranch || isSharedBranch(branch, defaultBranch)
+    const me = await userEmail()
 
     const workTrees = await listWorkTrees()
     const workTreeBranches = new Set(workTrees.map((w) => w.branch).filter(Boolean))
@@ -105,7 +100,7 @@ class RepoCleanCommand {
         plan.delete.push(branch.name)
         continue
       }
-      plan.rebase.push({ name: branch.name, commits, push: resolvePushMode(branch, userEmail) })
+      plan.rebase.push({ name: branch.name, commits, push: resolvePushMode(branch, me) })
     }
 
     if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
@@ -149,7 +144,6 @@ class RepoCleanCommand {
       toPush.push(item)
     }
 
-    // Um push só para todas as branches: cada push é uma ida ao remote.
     // Lease: entre o fetch e a confirmação alguém pode ter feito push, e esse trabalho não pode ser sobrescrito.
     if (toPush.length > 0) {
       const rejected = await pushRefs(['--force-with-lease', ...toPush.map((item) => item.name)])
@@ -204,9 +198,7 @@ class RepoCleanCommand {
     }
 
     // `git branch -r --merged` não enxerga squash merge: o commit da branch nunca entra na base.
-    const remoteCandidates = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'], { disableLog: true, loading: false })
-      .then((output) => output.split('\n'))
-      .then((branches) => branches.filter((branch) => branch !== '' && branch !== 'HEAD' && !isProtected(branch)))
+    const remoteCandidates = [...(await listRemoteBranches()).keys()].filter((branch) => !isProtected(branch))
     const remoteFirstParents = await listFirstParents(`origin/${baseBranch}`)
     const remoteUnmergedCounts = await mapWithConcurrency(remoteCandidates, GIT_CONCURRENCY, (branch) => countUnmergedCommits(`origin/${branch}`, `origin/${baseBranch}`, remoteFirstParents))
     const mergedOnRemoteBranches = remoteCandidates.filter((_, index) => remoteUnmergedCounts[index] === 0)
@@ -220,10 +212,9 @@ class RepoCleanCommand {
       type: 'checkbox',
       name: 'remoteBranchesToDelete',
       message: 'Selecione as branches remotas para deletar (as suas vêm primeiro)',
-      choices: await buildRemoteBranchChoices(mergedOnRemoteBranches)
+      choices: await buildRemoteBranchChoices(mergedOnRemoteBranches, me)
     }])
 
-    // Sem --atomic cada ref é independente: uma branch sem permissão não impede as outras.
     const rejected = remoteBranchesToDelete.length > 0 ? await pushRefs(['--delete', ...remoteBranchesToDelete]) : new Map()
     const notDeleted = []
     for (const branch of remoteBranchesToDelete) {
@@ -246,16 +237,10 @@ class RepoCleanCommand {
  * Mostra o autor de cada branch remota e coloca as suas primeiro: no Azure DevOps só dá
  * para deletar branch que você criou, então escolher às cegas resulta em erro de permissão.
  * @param {string[]} branches
+ * @param {string} me
  */
-async function buildRemoteBranchChoices (branches) {
-  const me = await $('git config user.email', { disableLog: true, loading: false, reject: false })
-
-  // Uma chamada para todas as branches em vez de um `git log` por branch.
-  const output = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)%09%(authoremail)', 'refs/remotes/origin'], { disableLog: true, loading: false, reject: false })
-  const authors = new Map((typeof output === 'string' ? output : '').split('\n').filter(Boolean).map((line) => {
-    const [branch, email] = line.split('\t')
-    return [branch, (email || '').replace(/^<|>$/g, '')]
-  }))
+async function buildRemoteBranchChoices (branches, me) {
+  const authors = await listRemoteBranches('authoremail:trim')
 
   const entries = branches.map((branch) => {
     const author = authors.get(branch) || ''
@@ -268,38 +253,6 @@ async function buildRemoteBranchChoices (branches) {
     value: entry.branch,
     name: entry.mine ? entry.branch : `${entry.branch} ${dim(`(${entry.author})`)}`
   }))
-}
-
-/**
- * Faz um único `git push` para várias refs e devolve as rejeitadas, com o motivo.
- * Lê o `--porcelain`, que traz uma linha `!\t<src>:<dst>\t<motivo>` por ref rejeitada.
- * @param {string[]} args
- * @returns {Promise<Map<string, string>>}
- */
-export async function pushRefs (args) {
-  const result = await $(['git', 'push', '--porcelain', '--no-verify', 'origin', ...args], { reject: false, returnProperty: 'all' })
-  /** @type {Map<string, string>} */
-  const rejected = new Map()
-  for (const line of (result.stdout || '').split('\n')) {
-    const [flag, refs, reason] = line.split('\t')
-    if (flag !== '!' || !refs) continue
-    rejected.set(refs.slice(refs.indexOf(':') + 1).replace('refs/heads/', ''), reason || 'rejeitada')
-  }
-  // Falha sem ref rejeitada (rede, auth): todas contam como não enviadas.
-  if (!result.success && rejected.size === 0) {
-    const reason = summarizeGitError(result.stderr)
-    for (const arg of args) if (!arg.startsWith('--')) rejected.set(arg, reason)
-  }
-  return rejected
-}
-
-/**
- * Extrai a linha útil do erro do git, descartando o resto do ruído.
- * @param {string | undefined} stderr
- */
-function summarizeGitError (stderr) {
-  const lines = (stderr || '').split('\n').map((line) => line.trim()).filter(Boolean)
-  return lines.find((line) => line.includes('[remote rejected]')) || lines[0] || 'erro desconhecido'
 }
 
 /**
@@ -338,18 +291,17 @@ async function updateBaseBranch ({ baseBranch, baseWorkTree, currentBranchName }
 }
 
 /**
- * Decide o que fazer com o push depois do rebase.
  * Uma branch cujo upstream sumiu (`gone`) foi deletada no remote de propósito — recriá-la
  * ressuscitaria uma branch já mergeada, então o push é pulado.
  * Se o último commit é de outra pessoa, o force-push é dela (como no `theo rebase -p`): só rebaseia local.
  * @param {{ name: string, gone: boolean, remoteExists: boolean, author: string }} branch
- * @param {string} userEmail
+ * @param {string} me - user.email
  * @returns {'skip' | 'foreign' | 'create' | 'update'}
  */
-function resolvePushMode (branch, userEmail) {
+function resolvePushMode (branch, me) {
   if (branch.gone) return 'skip'
   // Sem user.email não dá para saber de quem é a branch: na dúvida, não faz push (como o `theo rebase -p`).
-  if (!userEmail || branch.author !== userEmail) return 'foreign'
+  if (!me || branch.author !== me) return 'foreign'
   return branch.remoteExists ? 'update' : 'create'
 }
 
@@ -399,18 +351,13 @@ async function confirmPlan () {
   return confirmed
 }
 
-async function hasUncommittedChanges () {
-  const output = await $('git status --porcelain', { disableLog: true, loading: false })
-  return typeof output === 'string' && output !== ''
-}
-
 /**
  * Mantém a branch de produção em dia sem nunca reescrevê-la: só fast-forward.
  * @param {{ defaultBranch: string, baseBranch: string, currentBranchName: string, workTreeBranches: Set<string | undefined> }} params
  */
 async function updateDefaultBranch ({ defaultBranch, baseBranch, currentBranchName, workTreeBranches }) {
   if (defaultBranch === baseBranch) return
-  if (!await localBranchExists(defaultBranch)) return
+  if (!await refExists(`refs/heads/${defaultBranch}`)) return
 
   const result = currentBranchName === defaultBranch
     ? await $(`git merge --ff-only origin/${defaultBranch}`, { reject: false, returnProperty: 'all' })
@@ -423,29 +370,14 @@ async function updateDefaultBranch ({ defaultBranch, baseBranch, currentBranchNa
   }
 }
 
-/** @param {string} branch */
-async function localBranchExists (branch) {
-  const result = await $(`git rev-parse --verify --quiet refs/heads/${branch}`, { disableLog: true, loading: false, reject: false, returnProperty: 'all' })
-  return result.success
-}
-
-/** @param {string} branch */
-async function remoteBranchExists (branch) {
-  const result = await $(`git rev-parse --verify --quiet refs/remotes/origin/${branch}`, { disableLog: true, loading: false, reject: false, returnProperty: 'all' })
-  return result.success
-}
-
 /**
- * Lista as branches locais com o estado do upstream de cada uma.
  * @returns {Promise<Array<{ name: string, upstream: string | null, gone: boolean, behind: boolean, remoteExists: boolean, author: string }>>}
  */
 export async function listLocalBranches () {
-  const output = await $('git for-each-ref --format=%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(authoremail) refs/heads', { disableLog: true, loading: false })
-  if (typeof output !== 'string' || output === '') return []
+  const output = await $('git for-each-ref --format=%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(authoremail:trim) refs/heads', { disableLog: true, loading: false })
+  if (output === '') return []
 
-  // Uma chamada para todas as branches remotas em vez de um `git rev-parse` por branch local.
-  const remoteOutput = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin'], { disableLog: true, loading: false })
-  const remoteBranches = new Set(typeof remoteOutput === 'string' ? remoteOutput.split('\n') : [])
+  const remoteBranches = await listRemoteBranches()
 
   const branches = output.split('\n').filter(Boolean).map((line) => {
     const [name, upstream, track, author] = line.split('\t')
@@ -454,7 +386,7 @@ export async function listLocalBranches () {
       upstream: upstream || null,
       gone: (track || '').includes('gone'),
       remoteExists: remoteBranches.has(name),
-      author: (author || '').replace(/^<|>$/g, '')
+      author: author || ''
     }
   })
 
@@ -514,7 +446,7 @@ export async function countUnmergedCommits (branch, baseBranch, baseFirstParents
  */
 export async function listFirstParents (ref) {
   const output = await $(['git', 'rev-list', '--first-parent', ref], { disableLog: true, loading: false, reject: false })
-  return new Set(typeof output === 'string' ? output.split('\n') : [])
+  return new Set(output.split('\n'))
 }
 
 export default new RepoCleanCommand()

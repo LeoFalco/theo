@@ -2,25 +2,38 @@
 
 import assert from 'node:assert'
 import { mock, test } from 'bun:test'
-import * as azure from '../../src/commands/pr/azure.js'
+import * as exec from '../../../src/core/exec.js'
 
 /** @type {string[][]} */
 const azureCalls = []
-const listedPullRequests = [
-  { pullRequestId: 1, createdBy: { displayName: 'Leo', uniqueName: 'leo@contoso.com' } },
-  { pullRequestId: 2, createdBy: { displayName: 'Outsider', uniqueName: 'out@contoso.com' } }
+const leo = { displayName: 'Leo', uniqueName: 'leo@contoso.com' }
+const outsider = { displayName: 'Outsider', uniqueName: 'out@contoso.com' }
+// az repos pr list stops at --top (100 by default): a full page must lead to the next one
+const pages = [
+  [{ pullRequestId: 1, createdBy: leo }, ...Array.from({ length: 999 }, (_, index) => ({ pullRequestId: 100 + index, createdBy: outsider }))],
+  [{ pullRequestId: 2, createdBy: leo }]
 ]
 
-// bun runs every test file in one process: keep the real exports so other files are unaffected
-mock.module('../../src/commands/pr/azure.js', () => ({
-  ...azure,
-  runAzureCommand: async (/** @type {string[]} */ command) => {
+/** @param {string[]} command */
+function azureResponse (command) {
+  if (command.includes('policy')) return []
+  return command[command.indexOf('--skip') + 1] === '0' ? pages[0] : pages[1]
+}
+
+const real$ = exec.$
+
+// bun runs every test file in one process: only az calls are faked, the rest goes to the real $
+mock.module('../../../src/core/exec.js', () => ({
+  ...exec,
+  $: (/** @type {any} */ command, /** @type {any} */ options) => {
+    if (!Array.isArray(command) || command[0] !== 'az') return real$(command, options)
     azureCalls.push(command)
-    return command.includes('policy') ? [] : listedPullRequests
+    const stdout = JSON.stringify(azureResponse(command))
+    return Promise.resolve({ exitCode: 0, success: true, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() })
   }
 }))
 
-const { fetchAzureOpenedPRs, normalizeAzurePull } = await import('../../src/modules/opened-data-azure.js')
+const { fetchOpenedPulls, normalizeAzurePull } = await import('../../../src/commands/opened/azure.js')
 
 const remoteInfo = {
   provider: 'azure',
@@ -122,16 +135,17 @@ test('should fall back to the display name when the unique name is missing', () 
   assert.equal(pull.author.login, 'Leo Falco')
 })
 
-test('should only query the ci status of pull requests opened by the team', async () => {
+test('should fetch every page and query the ci status only of pull requests opened by the team', async () => {
   azureCalls.length = 0
 
-  const { pulls } = await fetchAzureOpenedPRs(/** @type {any} */(remoteInfo), ['leo@contoso.com'])
+  const pulls = await fetchOpenedPulls({ remoteInfo: /** @type {any} */(remoteInfo), members: ['leo@contoso.com'] })
 
   const policyIds = azureCalls
     .filter((command) => command.includes('policy'))
     .map((command) => command[command.indexOf('--id') + 1])
 
-  assert.deepEqual(policyIds, ['1'])
-  assert.deepEqual(pulls.map((pull) => pull.author.name), ['Leo'])
-  assert.ok(azureCalls[0].includes('--top') && azureCalls[0].includes('--skip'))
+  assert.deepEqual(policyIds, ['1', '2'])
+  assert.deepEqual(pulls.map((pull) => pull.url.split('/').pop()), ['1', '2'])
+  // without --query az drops every non-ASCII character
+  assert.ok(azureCalls.filter((command) => command.includes('list') && !command.includes('policy')).every((command) => command.includes('--query')))
 })

@@ -6,7 +6,7 @@ const { gray } = chalk
 /**
  * @typedef {Object} ExecOptions
  * @property {boolean} [reject] - reject promise on error (default: true)
- * @property {'stdout' | 'stderr' | 'all'} [returnProperty] - what to return (default: stdout)
+ * @property {'stdout' | 'stderr' | 'exitCode' | 'all'} [returnProperty] - what to return (default: stdout)
  * @property {boolean} [loading] - loading spinner (default: true)
  * @property { 'pipe'| 'inherit' | 'ignore' } [stdio] - stdio of the child process (default: pipe)
  * @property {boolean} [json] - parse output as JSON (default: false)
@@ -55,11 +55,7 @@ const { gray } = chalk
  * @returns {Promise<any>} - narrowed by the overloads above
  */
 export async function $ (command, options) {
-  options = options || {}
-  options.disableLog = typeof options.disableLog === 'boolean' ? options.disableLog : false
-  options.reject = typeof options.reject === 'boolean' ? options.reject : true
-  options.returnProperty = options.returnProperty || 'stdout'
-  options.loading = typeof options.loading === 'boolean' ? options.loading : true
+  options = { disableLog: false, reject: true, returnProperty: 'stdout', loading: true, ...options }
 
   const [file, ...commandArguments] = Array.isArray(command)
     ? command

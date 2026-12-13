@@ -1,26 +1,23 @@
+import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
-import { resolveDefaultBranch } from '../../core/default-branch.js'
-import { error, info, warn } from '../../core/patch-console-log.js'
+import { assertCleanWorkingTree, currentBranch, resolveDefaultBranch, userEmail } from '../../core/git.js'
+import { info, warn } from '../../core/patch-console-log.js'
 
 class RebaseCommand {
   install ({ program }) {
     program
       .command('rebase')
       .description('rebase the current branch on top of the default branch')
-      .option('-p, --push', 'force the rebase')
-      .option('-f, --force', 'force the rebase')
+      .option('-p, --push', 'force-push the rebased branch')
+      .option('-f, --force', 'push even when the last commit of the branch is not yours')
       .option('-b, --base-branch <branch>', 'specify the base branch')
       .action(this.action.bind(this))
   }
 
   async action (options) {
-    const statusResult = await $('git status --porcelain')
-    if (statusResult && statusResult.length) {
-      error('Repo is dirty, please commit or stash changes before running this script')
-      process.exit(1)
-    }
+    await assertCleanWorkingTree()
 
-    const currentBranchName = await $('git rev-parse --abbrev-ref HEAD')
+    const currentBranchName = await currentBranch()
 
     const baseBranch = options.baseBranch || await resolveDefaultBranch()
 
@@ -59,16 +56,14 @@ class RebaseCommand {
     }
 
     if (options.push && !isCurrentBranchAlreadyMerged && currentBranchName !== baseBranch) {
-      const authorEmail = await $('git config user.email')
+      const me = await userEmail()
       const branchAuthorEmail = await $(`git log -1 --pretty=format:%ae ${currentBranchName}`)
 
-      if (authorEmail !== branchAuthorEmail) {
-        if (options.force) {
-          warn(`You are not the author of the branch ${currentBranchName}, but pushing anyway`)
-        } else {
-          error(`You are not the author of the branch ${currentBranchName}, skipping push, use --force to override`)
-          process.exit(1)
+      if (!me || me !== branchAuthorEmail) {
+        if (!options.force) {
+          throw new UserError(`You are not the author of the branch ${currentBranchName}, skipping push, use --force to override`)
         }
+        warn(`You are not the author of the branch ${currentBranchName}, but pushing anyway`)
       }
 
       // the fetch above refreshes the lease, so only --force-if-includes still notices commits pushed by others
