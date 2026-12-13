@@ -1,6 +1,7 @@
+import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
-import { error, info } from '../../core/patch-console-log.js'
+import { assertCleanWorkingTree, currentBranch, isSharedBranch, resolveDefaultBranch } from '../../core/git.js'
+import { info } from '../../core/patch-console-log.js'
 
 class PushCommand {
   install ({ program }) {
@@ -11,20 +12,15 @@ class PushCommand {
   }
 
   async action () {
-    const statusResult = await $('git status --porcelain')
-    if (statusResult && statusResult.length) {
-      error('Repo is dirty, please commit or stash changes before running this script')
-      process.exit(1)
+    await assertCleanWorkingTree()
+
+    const branch = await currentBranch()
+    if (isSharedBranch(branch, await resolveDefaultBranch())) {
+      throw new UserError(`Refusing to force-push the shared branch ${branch}`)
     }
 
-    const currentBranchName = await $('git rev-parse --abbrev-ref HEAD')
-    const defaultBranch = await resolveDefaultBranch()
-    if (currentBranchName === defaultBranch || isProtectedBranch(currentBranchName)) {
-      throw new Error(`Refusing to force-push the shared branch ${currentBranchName}`)
-    }
-
-    await $(`git push origin ${currentBranchName} -u --force-with-lease --no-verify`)
-    info(`pushed branch ${currentBranchName}`)
+    await $(`git push origin ${branch} -u --force-with-lease --no-verify`)
+    info(`pushed branch ${branch}`)
   }
 }
 

@@ -1,10 +1,7 @@
 import { $ } from '../../core/exec.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
+import { UserError } from '../../core/errors.js'
+import { currentBranch, isSharedBranch, refExists, resolveDefaultBranch } from '../../core/git.js'
 import { info, warn } from '../../core/patch-console-log.js'
-
-function isZero (exitCode) {
-  return exitCode === 0
-}
 
 class DeleteCommand {
   install ({ program }) {
@@ -17,23 +14,20 @@ class DeleteCommand {
   }
 
   async action (branchOrTagName, { remote }) {
-    branchOrTagName = branchOrTagName || ''
-    branchOrTagName = branchOrTagName.trim()
-    branchOrTagName = branchOrTagName.replace(/^origin\//, '')
-    branchOrTagName = branchOrTagName || await $('git rev-parse --abbrev-ref HEAD').then(result => result.trim())
+    branchOrTagName = (branchOrTagName || '').trim().replace(/^origin\//, '') || await currentBranch()
 
     const defaultBranch = await resolveDefaultBranch()
 
-    if (branchOrTagName === defaultBranch || isProtectedBranch(branchOrTagName)) {
-      throw new Error(`Refusing to delete the shared branch ${branchOrTagName}`)
+    if (isSharedBranch(branchOrTagName, defaultBranch)) {
+      throw new UserError(`Refusing to delete the shared branch ${branchOrTagName}`)
     }
 
     await $(`git checkout ${defaultBranch}`)
 
     const [hasLocalBranch, hasTag, hasRemoteBranch, hasRemoteTag] = await Promise.all([
-      this.localBranchExists(branchOrTagName),
-      this.localTagExists(branchOrTagName),
-      this.remoteBranchExists(branchOrTagName),
+      refExists(`refs/heads/${branchOrTagName}`),
+      refExists(`refs/tags/${branchOrTagName}`),
+      refExists(`refs/remotes/origin/${branchOrTagName}`),
       this.remoteTagExists(branchOrTagName)
     ])
 
@@ -100,24 +94,8 @@ class DeleteCommand {
     info('Deleted remote tag')
   }
 
-  async localBranchExists (branchOrTagName) {
-    const result = await $(`git rev-parse --verify refs/heads/${branchOrTagName}`, { reject: false, returnProperty: 'exitCode' })
-    return isZero(result)
-  }
-
-  async localTagExists (branchOrTagName) {
-    const result = await $(`git rev-parse --verify refs/tags/${branchOrTagName}`, { reject: false, returnProperty: 'exitCode' })
-    return isZero(result)
-  }
-
-  async remoteBranchExists (branchOrTagName) {
-    const result = await $(`git rev-parse --verify origin/${branchOrTagName}`, { reject: false, returnProperty: 'exitCode' })
-    return isZero(result)
-  }
-
   async remoteTagExists (branchOrTagName) {
-    const result = await $(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${branchOrTagName}`], { reject: false, returnProperty: 'exitCode' })
-    return isZero(result)
+    return await $(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${branchOrTagName}`], { reject: false, returnProperty: 'exitCode' }) === 0
   }
 }
 

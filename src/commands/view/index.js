@@ -1,9 +1,9 @@
 import { $ } from '../../core/exec.js'
 import open from 'open'
 import { info, warn } from '../../core/patch-console-log.js'
-import { getRemoteInfo } from '../pr/remote.js'
+import { getRemoteInfo } from '../../core/remote.js'
 
-class PreviewCommand {
+class ViewCommand {
   install ({ program }) {
     program
       .command('view')
@@ -37,7 +37,6 @@ class PreviewCommand {
   }
 
   async fetchDeployInfo ({ currentCommitSha, owner, repo }) {
-    // gh api "https://api.github.com/repos/<owner>/<repo>/deployments?sha=<commit-sha>"
     const deployData = await $(`gh api https://api.github.com/repos/${owner}/${repo}/deployments?sha=${currentCommitSha}`)
       .then(JSON.parse)
 
@@ -52,4 +51,4 @@ class PreviewCommand {
   }
 }
 
-export default new PreviewCommand()
+export default new ViewCommand()

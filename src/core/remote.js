@@ -1,6 +1,7 @@
 // @ts-check
 
-import { $ } from '../../core/exec.js'
+import { UserError } from './errors.js'
+import { $ } from './exec.js'
 
 /**
  * @typedef {Object} RemoteInfo
@@ -27,8 +28,6 @@ const AZURE_VISUAL_STUDIO_PATTERN = /https?:\/\/(?:[^@/]+@)?([^./]+)\.visualstud
 const GITHUB_PATTERN = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/
 
 /**
- * Identifies the forge behind a git remote url.
- *
  * @param {string} url
  * @returns {RemoteInfo | null}
  */
@@ -71,64 +70,17 @@ export function parseRemoteUrl (url) {
 }
 
 /**
- * Reads the remote url of the current repository and identifies its forge.
- *
- * @param {Object} [options]
- * @param {string} [options.remote] - remote name (default: origin)
- * @returns {Promise<RemoteInfo | null>}
+ * @returns {Promise<RemoteInfo | null>} null outside a repository or on an unknown forge
  */
-export async function getRemoteInfo (options) {
-  const remote = options?.remote || 'origin'
-
-  const url = await $(`git remote get-url ${remote}`, { loading: false, disableLog: true })
-    .then(result => result?.toString() || '')
-    .catch(() => '')
-
-  return parseRemoteUrl(url)
+export async function getRemoteInfo () {
+  return parseRemoteUrl(await $('git remote get-url origin', { loading: false, disableLog: true, reject: false }))
 }
 
-/**
- * Azure DevOps repository names are case-insensitive.
- *
- * @param {string | undefined} left
- * @param {string | undefined} right
- * @returns {boolean}
- */
-export function isSameRepository (left, right) {
-  return !!left && !!right && left.toLowerCase() === right.toLowerCase()
-}
-
-/**
- * Builds the browser url of an Azure DevOps pull request.
- *
- * @param {RemoteInfo} remoteInfo
- * @param {number} pullRequestId
- * @returns {string}
- */
-export function buildAzurePullRequestUrl (remoteInfo, pullRequestId) {
-  return `${buildAzureRepositoryUrl(remoteInfo)}/pullrequest/${pullRequestId}`
-}
-
-/**
- * Builds the browser url of the pull request listing of an Azure DevOps repository.
- *
- * @param {RemoteInfo} remoteInfo
- * @returns {string}
- */
-export function buildAzurePullRequestsUrl (remoteInfo) {
-  return `${buildAzureRepositoryUrl(remoteInfo)}/pullrequests`
-}
-
-/**
- * @param {RemoteInfo} remoteInfo
- * @returns {string}
- */
-function buildAzureRepositoryUrl (remoteInfo) {
-  const organization = encodeURIComponent(remoteInfo.owner)
-  const project = encodeURIComponent(remoteInfo.project || '')
-  const repository = encodeURIComponent(remoteInfo.repository)
-
-  return `https://dev.azure.com/${organization}/${project}/_git/${repository}`
+/** @returns {Promise<RemoteInfo>} */
+export async function requireRemoteInfo () {
+  const remoteInfo = await getRemoteInfo()
+  if (!remoteInfo) throw new UserError('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
+  return remoteInfo
 }
 
 function decode (value) {

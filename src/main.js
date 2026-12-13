@@ -2,32 +2,28 @@ import { Command as Commander } from 'commander'
 import { installCommands } from './commands/index.js'
 import packageJSON from '../package.json'
 import chalk from 'chalk'
+import { UserError } from './core/errors.js'
 import { error, info } from './core/patch-console-log.js'
 const { red } = chalk
 
 export async function run () {
   try {
-    const program = await createProgram()
+    const program = new Commander()
+      .name('theo')
+      .version(packageJSON.version)
+      .description(packageJSON.description)
     await installCommands({ program })
     await program.parseAsync()
   } catch (err) {
-    const isUnknownError = !err.message.includes('User force closed the prompt')
-    if (isUnknownError) {
-      error(formatErrorMessage(err))
-      error(err.stack)
-    } else {
+    // inquirer rejects with ExitPromptError on Ctrl+C
+    if (err.name === 'ExitPromptError') {
       info(err.message)
+    } else {
+      error(formatErrorMessage(err))
+      if (!(err instanceof UserError)) error(err.stack)
     }
     process.exitCode = 1
   }
-}
-
-async function createProgram () {
-  const program = new Commander()
-  return program
-    .name('theo')
-    .version(packageJSON.version)
-    .description(packageJSON.description)
 }
 
 function formatErrorMessage (error) {

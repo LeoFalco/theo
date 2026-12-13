@@ -2,7 +2,8 @@
 
 import assert from 'node:assert'
 import { test } from 'bun:test'
-import { buildAzurePullRequestUrl, buildAzurePullRequestsUrl, isSameRepository, parseRemoteUrl } from '../../../src/commands/pr/remote.js'
+import { isSameRepository, pullRequestUrl } from '../../src/core/azure.js'
+import { parseRemoteUrl } from '../../src/core/remote.js'
 
 test('should identify an azure devops ssh remote', () => {
   const result = parseRemoteUrl('git@ssh.dev.azure.com:v3/talkcomunication/Projetos/EpbxManagerNet9')
@@ -51,21 +52,12 @@ test('should return null for unknown remotes', () => {
   assert.equal(parseRemoteUrl(''), null)
 })
 
-test('should build the azure pull request browser url', () => {
-  const remoteInfo = parseRemoteUrl('git@ssh.dev.azure.com:v3/talkcomunication/Projetos/EpbxManagerNet9')
+test('should encode the project name again in the pull request url', () => {
+  const remoteInfo = parseRemoteUrl('https://contoso.visualstudio.com/DefaultCollection/My%20Project/_git/MyRepo')
 
   assert.equal(
-    buildAzurePullRequestUrl(/** @type {any} */(remoteInfo), 6039),
-    'https://dev.azure.com/talkcomunication/Projetos/_git/EpbxManagerNet9/pullrequest/6039'
-  )
-})
-
-test('should build the azure pull request listing browser url', () => {
-  const remoteInfo = parseRemoteUrl('git@ssh.dev.azure.com:v3/talkcomunication/Projetos/EpbxManagerNet9')
-
-  assert.equal(
-    buildAzurePullRequestsUrl(/** @type {any} */(remoteInfo)),
-    'https://dev.azure.com/talkcomunication/Projetos/_git/EpbxManagerNet9/pullrequests'
+    pullRequestUrl(/** @type {any} */(remoteInfo), 7),
+    'https://dev.azure.com/contoso/My%20Project/_git/MyRepo/pullrequest/7'
   )
 })
 

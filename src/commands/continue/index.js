@@ -1,6 +1,6 @@
 import { $ } from '../../core/exec.js'
 
-class RebaseCommand {
+class ContinueCommand {
   install ({ program }) {
     program
       .command('continue')
@@ -14,4 +14,4 @@ class RebaseCommand {
   }
 }
 
-export default new RebaseCommand()
+export default new ContinueCommand()

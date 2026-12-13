@@ -1,20 +1,23 @@
+import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
 import { info } from '../../core/patch-console-log.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
+import { isSharedBranch, resolveDefaultBranch } from '../../core/git.js'
+
+const PREVIEW_BRANCH = 'preview'
 
 class PreviewCommand {
   install ({ program }) {
     program
       .command('preview')
       .description('push current branch to preview environment')
-      .argument('[preview_branch_name]', 'branch to force-push HEAD to, defaults to preview')
+      .argument('[preview_branch_name]', `branch to force-push HEAD to, defaults to ${PREVIEW_BRANCH}`)
       .action(this.action.bind(this))
   }
 
-  async action (previewBranchName) {
-    previewBranchName = previewBranchName || 'preview'
-    if (previewBranchName !== 'preview' && (isProtectedBranch(previewBranchName) || previewBranchName === await resolveDefaultBranch())) {
-      throw new Error(`Refusing to force-push to the shared branch ${previewBranchName}`)
+  async action (previewBranchName = PREVIEW_BRANCH) {
+    // preview is a shared branch too, but overwriting it is what this command is for
+    if (previewBranchName !== PREVIEW_BRANCH && isSharedBranch(previewBranchName, await resolveDefaultBranch())) {
+      throw new UserError(`Refusing to force-push to the shared branch ${previewBranchName}`)
     }
     const previewTagExitCode = await $(`git rev-parse --verify ${previewBranchName}`, { returnProperty: 'exitCode', reject: false })
     if (previewTagExitCode === 0) {

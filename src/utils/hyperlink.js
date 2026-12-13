@@ -27,8 +27,6 @@ const HYPERLINK_TERM_PROGRAMS = [
 const FALSY_ENV_VALUES = ['0', 'false', 'no', 'off']
 
 /**
- * Tells whether the terminal can render OSC 8 hyperlinks.
- *
  * @param {Object} [params]
  * @param {Record<string, string | undefined>} [params.env]
  * @param {boolean | undefined} [params.isTty]
@@ -56,9 +54,6 @@ export function supportsHyperlinks ({ env = process.env, isTty = process.stdout.
 }
 
 /**
- * Wraps a text in an OSC 8 hyperlink. Returns the text untouched when the terminal cannot
- * render one, so the caller never has to branch.
- *
  * @param {string} text
  * @param {string} url
  * @param {Object} [options]

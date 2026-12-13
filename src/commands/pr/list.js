@@ -1,52 +1,28 @@
 // @ts-check
 
+import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 import ora from 'ora'
-import { error, info, warn } from '../../core/patch-console-log.js'
+import { warn } from '../../core/patch-console-log.js'
+import { fetchPolicyEvaluations, listPullRequests, pullRequestUrl, pullRequestsUrl, resolveCiStatus, resolveMergeState, shortRefName, showPullRequest, summarizeVotes } from '../../core/azure.js'
+import { requireRemoteInfo } from '../../core/remote.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
-import { runAzureCommand, shortRefName } from './azure.js'
-import {
-  formatAge,
-  formatLabels,
-  formatProgressLabel,
-  matchesAuthor,
-  resolveCiStatus,
-  resolveMergeState,
-  shouldShowProgress,
-  summarizeVotes,
-  truncate
-} from './list-format.js'
-import { buildAzurePullRequestUrl, buildAzurePullRequestsUrl, getRemoteInfo } from './remote.js'
-import { listAllAzurePullRequests } from '../../modules/opened-data-azure.js'
 import { hyperlink, supportsHyperlinks } from '../../utils/hyperlink.js'
+import { ageInDays, truncate } from '../../utils/pulls.js'
 
 const { cyan, dim, green, red, underline, yellow } = chalk
 
 /**
- * @typedef {import('./remote.js').RemoteInfo} RemoteInfo
- * @typedef {Record<string, any>} AzurePullRequest
+ * @typedef {import('../../core/remote.js').RemoteInfo} RemoteInfo
+ * @typedef {import('../../core/azure.js').AzurePullRequest} AzurePullRequest
  */
 
 const TITLE_LIMIT = 50
-const DETAIL_CONCURRENCY = 8
 // completed/all can hold thousands of pull requests and each row costs one more az call
 const CLOSED_LIMIT = 100
 
-// projecting the fields we use keeps the payload small and, more importantly, stops the azure
-// cli from dropping every accented character of the response — it only does that when the
-// command runs without --query
-const LIST_QUERY = '[].{'
-  + 'pullRequestId:pullRequestId,'
-  + 'title:title,'
-  + 'creationDate:creationDate,'
-  + 'sourceRefName:sourceRefName,'
-  + 'mergeStatus:mergeStatus,'
-  + 'isDraft:isDraft,'
-  + 'createdBy:createdBy,'
-  + 'labels:labels,'
-  + 'reviewers:reviewers'
-  + '}'
+const FIELDS = ['pullRequestId', 'title', 'creationDate', 'sourceRefName', 'mergeStatus', 'isDraft', 'createdBy', 'labels', 'reviewers']
 
 // every cell is a single code unit so chalk-table, which pads by string length, stays aligned
 const MERGE_STATE_CELLS = {
@@ -70,46 +46,25 @@ const CI_STATUS_CELLS = {
  * @param {boolean | undefined} options.json
  */
 export async function listAction (options) {
-  const remoteInfo = await getRemoteInfo()
-
-  if (!remoteInfo) {
-    error('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
-    process.exit(1)
-  }
+  const remoteInfo = await requireRemoteInfo()
 
   if (remoteInfo.provider !== 'azure') {
-    error('theo pr list only supports Azure DevOps repositories')
-    info('for GitHub repositories use: gh pr list')
-    process.exit(1)
+    throw new UserError('theo pr list only supports Azure DevOps repositories, for GitHub use: gh pr list')
   }
 
   // the listing costs one az call plus one per pull request, several seconds in total, so the
-  // spinners are what keeps the command from looking hung
-  const showProgress = shouldShowProgress({ json: options.json, isTty: process.stdout.isTTY })
+  // spinners are what keeps the command from looking hung; --json and a redirected stdout stay silent
+  const showProgress = Boolean(process.stdout.isTTY) && !options.json
   const listSpinner = showProgress ? ora('buscando pull requests...').start() : null
 
-  const command = [
-    'az',
-    'repos',
-    'pr',
-    'list',
-    '--org',
-    String(remoteInfo.organizationUrl),
-    '--project',
-    String(remoteInfo.project),
-    '--repository',
-    remoteInfo.repository,
-    '--status',
-    options.status,
-    '--query',
-    LIST_QUERY,
-    '--output',
-    'json'
-  ]
-  const onError = () => listSpinner?.fail()
-  const pullRequests = options.status === 'active'
-    ? await listAllAzurePullRequests(command, { onError })
-    : await runAzureCommand([...command, '--top', String(CLOSED_LIMIT)], { onError })
+  const pullRequests = await listPullRequests(remoteInfo, {
+    fields: FIELDS,
+    status: options.status,
+    top: options.status === 'active' ? undefined : CLOSED_LIMIT
+  }).catch((err) => {
+    listSpinner?.fail()
+    throw err
+  })
   const truncated = options.status !== 'active' && pullRequests.length === CLOSED_LIMIT
 
   /** @type {AzurePullRequest[]} */
@@ -122,22 +77,18 @@ export async function listAction (options) {
     return
   }
 
-  // most recent first
   filtered.sort((/** @type {AzurePullRequest} */ left, /** @type {AzurePullRequest} */ right) => right.pullRequestId - left.pullRequestId)
 
   listSpinner?.succeed(`${filtered.length} pull request(s) encontrados`)
 
   if (truncated) warn(`showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
-  const detailSpinner = showProgress ? ora(formatProgressLabel(0, filtered.length)).start() : null
+  const progressLabel = (/** @type {number} */ done) => `consultando CI e etiquetas... ${done}/${filtered.length}`
+  const detailSpinner = showProgress ? ora(progressLabel(0)).start() : null
 
-  const details = await fetchDetails({
-    pullRequests: filtered,
-    remoteInfo,
-    onProgress: (done) => { if (detailSpinner) detailSpinner.text = formatProgressLabel(done, filtered.length) }
-  })
-
-  detailSpinner?.stop()
+  const details = await withLabels(remoteInfo, await fetchPolicyEvaluations(remoteInfo, filtered, (done) => {
+    if (detailSpinner) detailSpinner.text = progressLabel(done)
+  })).finally(() => detailSpinner?.stop())
 
   if (options.json) {
     console.log(JSON.stringify(details, null, 2))
@@ -148,66 +99,56 @@ export async function listAction (options) {
 }
 
 /**
- * Fetches, per pull request, what the listing endpoint does not return: the build policy
- * evaluations and, on older Azure api versions, the labels.
- *
- * @param {{ pullRequests: AzurePullRequest[], remoteInfo: RemoteInfo, onProgress?: (done: number) => void }} params
- * @returns {Promise<AzurePullRequest[]>}
+ * Older Azure api versions leave the labels out of the listing, then they cost one call per pull request.
+ * @param {RemoteInfo} remoteInfo
+ * @param {AzurePullRequest[]} pullRequests
  */
-async function fetchDetails ({ pullRequests, remoteInfo, onProgress }) {
-  const labelsAreMissing = !Array.isArray(pullRequests[0]?.labels)
+async function withLabels (remoteInfo, pullRequests) {
+  if (Array.isArray(pullRequests[0]?.labels)) return pullRequests
 
-  let done = 0
-
-  return mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
-    const [policies, labels] = await Promise.all([
-      fetchPolicies({ pullRequest, remoteInfo }),
-      labelsAreMissing ? fetchLabels({ pullRequest, remoteInfo }) : pullRequest.labels
-    ])
-
-    onProgress?.(++done)
-
-    return { ...pullRequest, labels, policyEvaluations: policies }
+  return mapWithConcurrency(pullRequests, 8, async (pullRequest) => {
+    const { labels } = await showPullRequest(remoteInfo, pullRequest.pullRequestId, ['labels'], { fallback: {} })
+    return { ...pullRequest, labels: labels || [] }
   })
 }
 
 /**
- * @param {{ pullRequest: AzurePullRequest, remoteInfo: RemoteInfo }} params
+ * @param {{ createdBy?: { displayName?: string, uniqueName?: string } }} pullRequest
+ * @param {string | undefined} term
+ * @returns {boolean}
  */
-async function fetchPolicies ({ pullRequest, remoteInfo }) {
-  return runAzureCommand([
-    'az',
-    'repos',
-    'pr',
-    'policy',
-    'list',
-    '--id',
-    String(pullRequest.pullRequestId),
-    '--org',
-    String(remoteInfo.organizationUrl),
-    '--output',
-    'json'
-  ], { fallback: [] })
+export function matchesAuthor (pullRequest, term) {
+  const search = String(term || '').trim().toLowerCase()
+
+  if (!search) return true
+
+  const author = pullRequest?.createdBy || {}
+  const haystack = `${author.displayName || ''} ${author.uniqueName || ''}`.toLowerCase()
+
+  return haystack.includes(search)
 }
 
 /**
- * @param {{ pullRequest: AzurePullRequest, remoteInfo: RemoteInfo }} params
+ * @param {Array<{ name?: string, active?: boolean }> | undefined} labels
+ * @returns {string}
  */
-async function fetchLabels ({ pullRequest, remoteInfo }) {
-  const detail = await runAzureCommand([
-    'az',
-    'repos',
-    'pr',
-    'show',
-    '--id',
-    String(pullRequest.pullRequestId),
-    '--org',
-    String(remoteInfo.organizationUrl),
-    '--output',
-    'json'
-  ], { fallback: {} })
+export function formatLabels (labels) {
+  return (labels || [])
+    .filter(label => label.active !== false)
+    .map(label => label.name)
+    .filter(Boolean)
+    .join(', ')
+}
 
-  return detail?.labels || []
+/**
+ * @param {string | undefined} creationDate
+ * @param {Date} [now]
+ * @returns {string}
+ */
+export function formatAge (creationDate, now = new Date()) {
+  if (!creationDate || Number.isNaN(new Date(creationDate).getTime())) return ''
+
+  return `${ageInDays(creationDate, now)}d`
 }
 
 /**
@@ -244,7 +185,7 @@ function printTable ({ details, remoteInfo }) {
     ]
   }, rows))
 
-  const listingUrl = buildAzurePullRequestsUrl(remoteInfo)
+  const listingUrl = pullRequestsUrl(remoteInfo)
 
   console.log('')
   console.log(`${details.length} pull request(s) em ${remoteInfo.project}/${remoteInfo.repository}`)
@@ -263,7 +204,7 @@ function formatId ({ pullRequest, remoteInfo, linked }) {
 
   if (!linked) return id
 
-  return hyperlink(underline(id), buildAzurePullRequestUrl(remoteInfo, pullRequest.pullRequestId), { enabled: true })
+  return hyperlink(underline(id), pullRequestUrl(remoteInfo, pullRequest.pullRequestId), { enabled: true })
 }
 
 /**
@@ -276,7 +217,7 @@ function formatTitle (pullRequest) {
 }
 
 /**
- * @param {import('./list-format.js').VoteSummary} summary
+ * @param {import('../../core/azure.js').VoteSummary} summary
  */
 function formatVotes (summary) {
   const parts = []

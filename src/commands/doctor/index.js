@@ -1,6 +1,20 @@
 import { $ } from '../../core/exec.js'
 import { error, info, warn } from '../../core/patch-console-log.js'
 
+const AZURE_ONLY = 'it is only needed for Azure DevOps repositories'
+
+// tools without `required` only serve some commands, so missing them is a warning
+const TOOLS = [
+  { name: 'git', required: true, install: 'https://git-scm.com/downloads', version: (stdout) => stdout.split(' ')[2] },
+  { name: 'gh', required: true, install: 'https://cli.github.com', version: (stdout) => stdout.split(' ')[2] },
+  {
+    name: 'az',
+    install: `${AZURE_ONLY}: https://learn.microsoft.com/cli/azure/install-azure-cli`,
+    version: (stdout) => stdout.split(/\s+/)[1],
+    check: (stdout) => stdout.includes('azure-devops') || `the azure-devops extension of az is not installed, ${AZURE_ONLY}: az extension add --name azure-devops`
+  }
+]
+
 class DoctorCommand {
   install ({ program }) {
     program
@@ -10,68 +24,25 @@ class DoctorCommand {
   }
 
   async action () {
-    const errors = []
-    const success = []
+    let missing = false
 
-    try {
-      const gitStdout = await $('git --version')
-      success.push({
-        message: `git is successfully installed, found version: ${gitStdout.split(' ')[2]}`
-      })
-    } catch (_err) {
-      errors.push({
-        message: 'git is not installed, please install it from https://git-scm.com/downloads'
-      })
-    }
+    for (const tool of TOOLS) {
+      const result = await $([tool.name, '--version'], { reject: false, returnProperty: 'all' })
 
-    try {
-      const ghStdout = await $('gh --version')
-      success.push({
-        message: `gh is successfully installed, found version: ${ghStdout.split(' ')[2]}`
-      })
-    } catch (_err) {
-      errors.push({
-        message: 'gh is not installed, please install it from https://cli.github.com'
-      })
-    }
-
-    const warnings = []
-
-    try {
-      const azStdout = await $('az --version')
-      success.push({
-        message: `az is successfully installed, found version: ${azStdout.split(/\s+/)[1]}`
-      })
-      if (!azStdout.includes('azure-devops')) {
-        warnings.push({
-          message: 'the azure-devops extension of az is not installed, it is only needed for Azure DevOps repositories: az extension add --name azure-devops'
-        })
+      if (!result.success) {
+        missing ||= Boolean(tool.required)
+        warn(`${tool.name} is not installed, ${tool.required ? 'please install it from ' : ''}${tool.install}`)
+        continue
       }
-    } catch (_err) {
-      warnings.push({
-        message: 'az is not installed, it is only needed for Azure DevOps repositories: https://learn.microsoft.com/cli/azure/install-azure-cli'
-      })
+
+      info(`${tool.name} is successfully installed, found version: ${tool.version(result.stdout)}`)
+      const problem = tool.check?.(result.stdout)
+      if (typeof problem === 'string') warn(problem)
     }
 
-    if (success.length) {
-      success.forEach((success) => {
-        info(success.message)
-      })
-    }
-
-    warnings.forEach((warning) => {
-      warn(warning.message)
-    })
-
-    if (errors.length) {
-      errors.forEach((error) => {
-        warn(error.message)
-      })
-    }
-
-    if (errors.length) {
+    if (missing) {
       error('Some tools are not installed, please install them')
-      process.exit(1)
+      process.exitCode = 1
     } else {
       info('All tools are installed')
     }

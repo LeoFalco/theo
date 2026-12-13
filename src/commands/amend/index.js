@@ -1,7 +1,8 @@
+import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
+import { currentBranch, isSharedBranch, resolveDefaultBranch } from '../../core/git.js'
 
-class RebaseCommand {
+class AmendCommand {
   install ({ program }) {
     program
       .command('amend')
@@ -10,22 +11,22 @@ class RebaseCommand {
   }
 
   async action () {
-    const currentBranch = await $('git rev-parse --abbrev-ref HEAD')
+    const branch = await currentBranch()
     const defaultBranch = await resolveDefaultBranch()
-    if (currentBranch === defaultBranch || isProtectedBranch(currentBranch)) {
-      throw new Error(`Refusing to amend and force-push the shared branch ${currentBranch}`)
+    if (isSharedBranch(branch, defaultBranch)) {
+      throw new UserError(`Refusing to amend and force-push the shared branch ${branch}`)
     }
 
     // on a branch fresh from the default one, HEAD is someone else's commit
     const ownCommits = await $(['git', 'rev-list', '--count', `origin/${defaultBranch}..HEAD`])
     if (Number(ownCommits) === 0) {
-      throw new Error(`No commit of ${currentBranch} to amend, commit first`)
+      throw new UserError(`No commit of ${branch} to amend, commit first`)
     }
 
     await $('git add -A')
     await $('git commit --amend --no-verify --no-edit')
-    await $(`git push --force-with-lease --no-verify --set-upstream origin ${currentBranch}`)
+    await $(`git push --force-with-lease --no-verify --set-upstream origin ${branch}`)
   }
 }
 
-export default new RebaseCommand()
+export default new AmendCommand()

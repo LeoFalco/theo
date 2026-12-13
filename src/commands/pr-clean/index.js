@@ -2,7 +2,7 @@
 
 import inquirer from 'inquirer'
 import { $ } from '../../core/exec.js'
-import { isProtectedBranch, resolveDefaultBranch } from '../../core/default-branch.js'
+import { isSharedBranch, listRemoteBranches, pushRefs, resolveDefaultBranch } from '../../core/git.js'
 import { info, warn } from '../../core/patch-console-log.js'
 
 class PrCleanCommand {
@@ -23,14 +23,9 @@ class PrCleanCommand {
     await $('git fetch --all --prune', { stdio: 'inherit' })
 
     const defaultBranch = await resolveDefaultBranch()
-    const remoteBranches = await $('git branch -r')
-      .then((output) => output.split('\n'))
-      .then((branches) => branches.map((branch) => branch.trim()))
-      .then((branches) => branches.filter((branch) => branch !== ''))
-      .then((branches) => branches.filter((branch) => !branch.includes('->'))) // Remove HEAD -> origin/master
-      .then((branches) => branches.map((branch) => branch.replace('origin/', '')))
-      .then((branches) => branches.filter((branch) => branch !== defaultBranch && !isProtectedBranch(branch)))
-      .then((branches) => branches.filter((branch) => !branch.startsWith('dependabot/')))
+    const remoteShas = await listRemoteBranches()
+    const remoteBranches = [...remoteShas.keys()]
+      .filter((branch) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/'))
 
     if (remoteBranches.length === 0) {
       info('No remote branches to check.')
@@ -41,8 +36,6 @@ class PrCleanCommand {
 
     // shortcut: só os 1000 PRs mais recentes; branch cujo PR é mais antigo fica de fora (não é apagada)
     const pulls = await $('gh pr list --state all --limit 1000 --json headRefName,headRefOid,state,url,isCrossRepository', { json: true })
-    const remoteShas = await $(['git', 'for-each-ref', '--format=%(refname:lstrip=3)%09%(objectname)', 'refs/remotes/origin'], { disableLog: true, loading: false })
-      .then((output) => new Map(output.split('\n').map((line) => line.split('\t'))))
     const mergedBranches = findMergedBranches(remoteBranches, pulls, remoteShas)
 
     for (const { branch, url } of mergedBranches) {
@@ -54,7 +47,6 @@ class PrCleanCommand {
       return
     }
 
-    // Delete local branches first
     const localBranches = await $('git branch')
       .then((output) => output.split('\n'))
       .then((branches) => branches.map((branch) => branch.trim().replace('* ', '')))
@@ -72,7 +64,6 @@ class PrCleanCommand {
       }
     }
 
-    // Prompt to delete remote branches
     const { remoteBranchesToDelete } = await inquirer.prompt([{
       type: 'checkbox',
       name: 'remoteBranchesToDelete',
@@ -85,9 +76,10 @@ class PrCleanCommand {
       return
     }
 
+    const rejected = await pushRefs(['--delete', ...remoteBranchesToDelete])
     for (const branch of remoteBranchesToDelete) {
-      info(`Deleting remote branch ${branch}`)
-      await $(`git push origin --delete ${branch} --no-verify`).catch(e => warn(`Failed to delete remote branch ${branch}: ${e.message}`))
+      if (rejected.has(branch)) warn(`Failed to delete remote branch ${branch}: ${rejected.get(branch)}`)
+      else info(`Deleted remote branch ${branch}`)
     }
   }
 }

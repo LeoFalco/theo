@@ -2,14 +2,27 @@
 
 import chalk from 'chalk'
 import chalkTable from 'chalk-table'
-import ora from 'ora'
-import { githubFacade } from '../../core/githubFacade.js'
-import { fetchAzureOpenedPRs } from '../../modules/opened-data-azure.js'
-import { fetchOpenedPRs } from '../../modules/opened-data.js'
-import { runAzureCommand } from '../pr/azure.js'
-import { getRemoteInfo } from '../pr/remote.js'
-import { promptTeam } from '../../utils/prompt.js'
-import { authorLabel } from '../../utils/utils.js'
+import { getRemoteInfo } from '../../core/remote.js'
+import { promptTeam } from '../../core/teams.js'
+import { authorLabel, truncate } from '../../utils/pulls.js'
+import * as azure from './azure.js'
+import * as github from './github.js'
+
+/**
+ * Same shape on both forges.
+ * @typedef {Object} OpenedPull
+ * @property {string} url
+ * @property {string} title
+ * @property {{ login?: string, name?: string }} author
+ * @property {boolean} ready
+ * @property {boolean} mergeable
+ * @property {boolean} checks
+ * @property {boolean} checksInProgress
+ * @property {boolean} approved
+ * @property {boolean} notRejected
+ * @property {boolean} [quality] - GitHub only
+ * @property {number} age
+ */
 
 class PrOpenedCommand {
   /**
@@ -32,58 +45,25 @@ class PrOpenedCommand {
    */
   async action (options) {
     const remoteInfo = await getRemoteInfo()
+    const provider = remoteInfo?.provider === 'azure' ? azure : github
 
-    if (remoteInfo?.provider === 'azure') {
-      return this.runAzure({ options, remoteInfo })
-    }
+    const { name: team, members } = await promptTeam(options, remoteInfo)
 
-    // @ts-ignore
-    const { name: team, members } = await promptTeam(options, { provider: 'github' })
+    const pulls = (await provider.fetchOpenedPulls({ remoteInfo: /** @type {any} */ (remoteInfo), members }))
+      .sort((left, right) => score(right) - score(left) || right.age - left.age)
+    const currentUser = await provider.currentUser()
 
-    const { pulls, memberStats } = await fetchOpenedPRs(team, members)
+    console.log(`${pulls.length} pull request(s) abertos do time ${team}`)
 
-    const currentUser = await githubFacade.getCurrentUser()
-      .then((user) => user.data.login)
-
-    await this.render({ pulls, memberStats, currentUser, isAzure: false })
+    this.render({ pulls, currentUser })
   }
 
   /**
    * @param {Object} params
-   * @param {Object} params.options
-   * @param {import('../pr/remote.js').RemoteInfo} params.remoteInfo
+   * @param {OpenedPull[]} params.pulls
+   * @param {string} params.currentUser
    */
-  async runAzure ({ options, remoteInfo }) {
-    const { name: team, members } = await promptTeam(options, {
-      provider: 'azure',
-      organizationUrl: remoteInfo.organizationUrl,
-      project: remoteInfo.project
-    })
-
-    const spinner = process.stdout.isTTY ? ora('buscando pull requests no Azure DevOps...').start() : null
-
-    const { pulls, memberStats } = await fetchAzureOpenedPRs(remoteInfo, members)
-
-    const currentUser = await fetchAzureCurrentUser()
-
-    spinner?.succeed(`${pulls.length} pull request(s) abertos do time ${team} em ${remoteInfo.project}/${remoteInfo.repository}`)
-
-    await this.render({
-      pulls,
-      memberStats,
-      currentUser,
-      isAzure: true
-    })
-  }
-
-  /**
-   * @param {Object} params
-   * @param {Array<Record<string, any>>} params.pulls
-   * @param {Array<Record<string, any>>} params.memberStats
-   * @param {string | undefined} params.currentUser
-   * @param {boolean} params.isAzure
-   */
-  async render ({ pulls, memberStats, currentUser, isAzure }) {
+  render ({ pulls, currentUser }) {
     const pullsSortedByAuthorAndAge = pulls.toSorted((a, b) => {
       const left = String(a.author?.login)
       const right = String(b.author?.login)
@@ -105,14 +85,10 @@ class PrOpenedCommand {
         { field: 'notRejected', name: chalk.cyan('Approved') },
         { field: 'quality', name: chalk.cyan('Quality') }
       ]
-    }, pullsSortedByAuthorAndAge.map((pull) => toRow(pull, { isAzure, withAuthor: true, truncate: true }))))
+    }, pullsSortedByAuthorAndAge.map((pull) => ({ ...toRow(pull), author: authorLabel(pull.author), title: truncate(pull.title, 63) }))))
 
-    const myPulls = pulls.filter((pull) => {
-      const login = String(pull.author?.login || '')
-      return isAzure
-        ? login.toLowerCase() === String(currentUser || '').toLowerCase()
-        : login === currentUser
-    })
+    // github logins and azure e-mails are both case-insensitive
+    const myPulls = pulls.filter((pull) => String(pull.author?.login).toLowerCase() === currentUser.toLowerCase())
 
     console.log('')
     console.log('Meus PRs')
@@ -127,7 +103,7 @@ class PrOpenedCommand {
         { field: 'notRejected', name: chalk.cyan('Approve') },
         { field: 'quality', name: chalk.cyan('Qa') }
       ]
-    }, myPulls.map((pull) => toRow(pull, { isAzure }))))
+    }, myPulls.map(toRow)))
 
     console.log('')
     console.log('PRs abertos por membro')
@@ -137,7 +113,7 @@ class PrOpenedCommand {
         { field: 'count', name: chalk.cyan('PRs abertos') },
         { field: 'oldestAge', name: chalk.cyan('Idade do mais velho (dias)') }
       ]
-    }, memberStats))
+    }, memberStats(pulls)))
 
     console.log('')
     console.log('Quantidade de prs abertos: ', pulls.length.toFixed(0))
@@ -160,66 +136,46 @@ class PrOpenedCommand {
   }
 }
 
+/** @param {OpenedPull} pull */
+function score (pull) {
+  return [pull.approved, pull.mergeable, pull.checks, pull.quality, pull.ready].filter(Boolean).length
+}
+
 /**
- * @param {Object} pull
- * @param {Object} params
- * @param {boolean} params.isAzure
- * @param {boolean} [params.withAuthor]
- * @param {boolean} [params.truncate]
+ * @param {OpenedPull} pull
  * @returns {Record<string, any>}
  */
-function toRow (pull, { isAzure, withAuthor = false, truncate = false }) {
-  const title = String(pull.title || '')
-  const truncated = title.length > 60 ? `${title.substring(0, 60)}...` : title
-
+function toRow (pull) {
+  const mark = (/** @type {boolean} */ ok) => ok ? chalk.green('✓') : chalk.red('✕')
   return {
-    ready: pull.ready ? chalk.green('✓') : chalk.red('✕'),
-    mergeable: pull.mergeable ? chalk.green('✓') : chalk.red('✕'),
-    checks: pull.checks ? chalk.green('✓') : chalk.red('✕'),
-    review: pull.approved ? chalk.green('✓') : chalk.red('✕'),
-    notRejected: pull.notRejected ? chalk.green('✓') : chalk.red('✕'),
-    quality: qualityCell(pull, isAzure),
+    ready: mark(pull.ready),
+    mergeable: mark(pull.mergeable),
+    checks: mark(pull.checks),
+    review: mark(pull.approved),
+    notRejected: mark(pull.notRejected),
+    // azure has no quality gate: a neutral cell instead of a misleading green or red
+    quality: pull.quality === undefined ? chalk.dim('—') : mark(pull.quality),
     link: pull.url,
-    author: withAuthor ? authorLabel(pull.author) : undefined,
-    age: (pull.age ?? 0) + 'd',
-    title: truncate ? truncated : title
+    age: pull.age + 'd',
+    title: pull.title
   }
 }
 
 /**
- * The quality gate only exists on GitHub, so on Azure the cell stays neutral instead of
- * painting a misleading green or red.
- *
- * @param {Object} pull
- * @param {boolean} isAzure
+ * @param {OpenedPull[]} pulls
  */
-function qualityCell (pull, isAzure) {
-  if (isAzure) return chalk.dim('—')
-  return pull.quality ? chalk.green('✓') : chalk.red('✕')
+function memberStats (pulls) {
+  return Object.entries(Object.groupBy(pulls, (pull) => pull.author?.login ?? 'unknown'))
+    .map(([author, memberPulls = []]) => ({
+      author: authorLabel(memberPulls[0].author) || author,
+      count: memberPulls.length,
+      oldestAge: Math.max(...memberPulls.map((pull) => pull.age))
+    }))
+    .sort((left, right) => right.count - left.count)
 }
 
 /**
- * Resolves the current Azure DevOps user (an e-mail usually), used to render the "Meus PRs"
- * table matching against the pull request author's uniqueName.
- *
- * @returns {Promise<string>}
- */
-async function fetchAzureCurrentUser () {
-  const account = await runAzureCommand([
-    'az',
-    'account',
-    'show',
-    '--query',
-    'user.name',
-    '--output',
-    'json'
-  ])
-
-  return String(account || '')
-}
-
-/**
- * @param {Array<Record<string, any>>} pulls
+ * @param {OpenedPull[]} pulls
  */
 function averageAge (pulls) {
   if (pulls.length === 0) return 0
