@@ -2,6 +2,7 @@
 
 import os from 'node:os'
 import chalk from 'chalk'
+import chalkTable from 'chalk-table'
 import { $ } from '../../core/exec.js'
 import { warn } from '../../core/patch-console-log.js'
 import { getRemoteInfo } from '../../core/remote.js'
@@ -51,19 +52,26 @@ class BranchCommand {
     const now = Date.now()
     const linked = supportsHyperlinks()
 
-    const header = ['Branch', 'Último commit', 'Autor', 'Quando', 'Remoto', 'PR', 'Worktree'].map(title => cyan(title))
-    const cells = rows.map(row => [
-      row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`,
-      truncate(row.subject, SUBJECT_LIMIT),
-      cyan(row.author),
-      dim(formatAge(row.date, now)),
-      formatRemote(row),
-      formatPull(row.pull, linked),
-      row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')
-    ])
-
     console.log('')
-    for (const line of alignColumns([header, ...cells])) console.log(line)
+    console.log(chalkTable({
+      columns: [
+        { field: 'branch', name: cyan('Branch') },
+        { field: 'subject', name: cyan('Último commit') },
+        { field: 'author', name: cyan('Autor') },
+        { field: 'age', name: cyan('Quando') },
+        { field: 'remote', name: cyan('Remoto') },
+        { field: 'pull', name: cyan('PR') },
+        { field: 'worktree', name: cyan('Worktree') }
+      ]
+    }, rows.map(row => ({
+      branch: row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`,
+      subject: truncate(row.subject, SUBJECT_LIMIT),
+      author: cyan(row.author),
+      age: dim(formatAge(row.date, now)),
+      remote: formatRemote(row),
+      pull: formatPull(row.pull, linked),
+      worktree: row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')
+    }))))
     console.log('')
     console.log(dim(`${rows.length} branch(es)`))
   }
@@ -100,16 +108,6 @@ export function formatAge (date, now) {
   if (minutes < 60) return `${minutes}m`
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
   return `${Math.floor(minutes / (60 * 24))}d`
-}
-
-/**
- * Pads each cell to its column width. Bun.stringWidth skips the color and hyperlink escapes.
- * @param {string[][]} rows
- * @returns {string[]}
- */
-export function alignColumns (rows) {
-  const widths = rows[0].map((_, column) => Math.max(...rows.map(row => Bun.stringWidth(row[column]))))
-  return rows.map(row => row.map((cell, column) => cell + ' '.repeat(widths[column] - Bun.stringWidth(cell))).join('  ').trimEnd())
 }
 
 /** @param {string} path */

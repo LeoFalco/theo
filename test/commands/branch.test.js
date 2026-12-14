@@ -2,7 +2,7 @@
 
 import { test } from 'bun:test'
 import assert from 'node:assert'
-import { alignColumns, formatAge, parseBranches, pickLatestPulls } from '../../src/commands/branch/index.js'
+import { formatAge, parseBranches, pickLatestPulls } from '../../src/commands/branch/index.js'
 
 test('parseBranches lê HEAD, upstream track e worktree', () => {
   const line = (/** @type {string[]} */ fields) => fields.join('\x1f')
@@ -34,11 +34,4 @@ test('pickLatestPulls fica com o PR de maior número de cada branch', () => {
   ])
   assert.strictEqual(pulls.get('a')?.number, 5)
   assert.strictEqual(pulls.get('b')?.state, 'closed')
-})
-
-test('alignColumns alinha pela largura visível, ignorando cores', () => {
-  assert.deepStrictEqual(alignColumns([['a', '\x1b[32mok\x1b[39m', 'x'], ['ccc', 'd', 'y']]), [
-    'a    \x1b[32mok\x1b[39m  x',
-    'ccc  d   y'
-  ])
 })
