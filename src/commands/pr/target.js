@@ -15,7 +15,7 @@ export async function resolveTarget (options) {
   const remoteInfo = await requireRemoteInfo()
 
   if (options.id == null) {
-    return { remoteInfo, pullRequestId: null, branch: await resolveBranch(options.branch) }
+    return { remoteInfo, pullRequestId: null, branch: options.branch || await currentBranch() }
   }
 
   if (options.branch) throw new UserError('use either the pull request number or --branch, not both')
@@ -26,21 +26,12 @@ export async function resolveTarget (options) {
   return { remoteInfo, pullRequestId, branch: null }
 }
 
-/** @param {string | undefined} branch */
-async function resolveBranch (branch) {
-  branch = branch || await currentBranch()
-  if (!branch || branch === 'HEAD') {
-    throw new UserError('could not resolve the current branch, inform the pull request number or use --branch')
-  }
-  return branch
-}
-
 /**
- * @param {string | number | undefined} value
+ * @param {string} value
  * @returns {number | null}
  */
-export function parsePullRequestId (value) {
-  const text = String(value ?? '').trim().replace(/^#/, '')
+function parsePullRequestId (value) {
+  const text = value.trim().replace(/^#/, '')
 
   if (!/^\d+$/.test(text)) return null
 

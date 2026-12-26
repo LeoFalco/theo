@@ -10,7 +10,7 @@ description:
 
 Merges the pull request of the current branch with this repository's own
 command, `theo merge`. Do not call `gh pr merge` directly: `theo merge` already
-picks the strategy (normal → auto → admin), cancels the runs still in progress
+picks the strategy (normal → auto, or admin first with `--admin`), cancels the runs still in progress
 and cleans up the local branch.
 
 ## Workflow

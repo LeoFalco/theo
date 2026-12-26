@@ -16,7 +16,7 @@ test('findMergedBranches usa só o PR mais recente de cada branch, ignora forks 
   const branches = ['reaberta', 'feita', 'fork', 'fechada', 'sem-pr', 'develop']
   const remoteShas = new Map(branches.map((branch) => [branch, branch === 'develop' ? 'b' : 'a']))
 
-  const result = findMergedBranches(branches, pulls, remoteShas)
+  const result = findMergedBranches(remoteShas, pulls)
 
-  assert.deepStrictEqual(result, [{ branch: 'feita', url: 'u3' }])
+  assert.deepStrictEqual(result, [{ branch: 'feita', sha: 'a', url: 'u3' }])
 })

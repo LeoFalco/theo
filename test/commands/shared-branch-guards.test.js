@@ -1,67 +1,53 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterAll, beforeAll, test } from 'bun:test'
-import amend from '../../src/commands/amend/index.js'
-import del from '../../src/commands/delete/index.js'
-import preview from '../../src/commands/preview/index.js'
-import push from '../../src/commands/push/index.js'
+import { afterEach, beforeEach, test } from 'bun:test'
+import { action as amend } from '../../src/commands/amend/index.js'
+import { action as del } from '../../src/commands/delete/index.js'
+import { action as preview } from '../../src/commands/preview/index.js'
+import { action as push } from '../../src/commands/push/index.js'
+import { action as rebase } from '../../src/commands/rebase/index.js'
+import { createRepo } from '../helpers/repo.js'
 
-const originalCwd = process.cwd()
-const root = mkdtempSync(join(tmpdir(), 'guards-'))
-const remote = join(root, 'remote.git')
-const dir = join(root, 'work')
-/** @param {string[]} args */
-const git = (...args) => {
-  const result = Bun.spawnSync(['git', ...args], { cwd: dir })
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-  return result.stdout.toString().trim()
-}
+/** @type {ReturnType<typeof createRepo>} */
+let repo
 
-beforeAll(() => {
-  Bun.spawnSync(['git', 'init', '--bare', '-b', 'trunk', remote])
-  Bun.spawnSync(['git', 'init', '-b', 'trunk', dir])
-  git('config', 'user.name', 't')
-  git('config', 'user.email', 't@t')
-  writeFileSync(join(dir, 'file.txt'), 'base')
-  git('add', 'file.txt')
-  git('commit', '-m', 'base')
-  git('remote', 'add', 'origin', remote)
-  git('push', 'origin', 'trunk')
-  git('checkout', '-b', 'develop')
-  process.chdir(dir)
+beforeEach(() => {
+  repo = createRepo('trunk')
+  repo.git('checkout', '-b', 'develop')
+})
+afterEach(() => repo.cleanup())
+
+test('no command rewrites, force-pushes or deletes a shared branch', async () => {
+  repo.commit('local.txt')
+  const head = repo.git('rev-parse', 'HEAD')
+
+  await assert.rejects(amend(), /shared branch develop/)
+  await assert.rejects(push(), /shared branch develop/)
+  await assert.rejects(rebase({ push: true }), /shared branch develop/)
+  await assert.rejects(del('develop', { remote: true }), /shared branch develop/)
+  await assert.rejects(preview('develop'), /shared branch develop/)
+
+  assert.equal(repo.git('rev-parse', 'develop'), head)
+  assert.equal(repo.git('ls-remote', 'origin', 'refs/heads/develop'), '')
 })
 
-afterAll(() => {
-  process.chdir(originalCwd)
-  rmSync(root, { recursive: true, force: true })
+test('the default branch is shared whatever its name', async () => {
+  await assert.rejects(preview('trunk'), /shared branch trunk/)
+  await assert.rejects(del('trunk', {}), /shared branch trunk/)
 })
 
-test('preview should refuse to force-push to a shared branch', async () => {
-  await assert.rejects(preview.action('develop'), /shared branch develop/)
-  await assert.rejects(preview.action('main'), /shared branch main/)
-  // trunk is not in the protected list: only the default branch check refuses it
-  await assert.rejects(preview.action('trunk'), /shared branch trunk/)
-  assert.equal(git('ls-remote', 'origin', 'refs/heads/develop'), '')
+test('wiki branches are shared, a feature branch named after a shared one is not', async () => {
+  await assert.rejects(preview('wiki/home'), /shared branch wiki\/home/)
+  await preview('feat/qa')
+  assert.equal(repo.remoteGit('rev-parse', 'feat/qa'), repo.git('rev-parse', 'HEAD'))
 })
 
-test('preview should still push to its own preview branch', async () => {
-  await preview.action(undefined)
-  assert.equal(git('ls-remote', 'origin', 'refs/heads/preview').split('\t')[0], git('rev-parse', 'HEAD'))
-})
-
-test('delete should refuse a shared branch', async () => {
-  await assert.rejects(del.action('develop', {}), /shared branch develop/)
-  assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'develop')
-})
-
-test('push should refuse a shared branch', async () => {
-  await assert.rejects(push.action(), /shared branch develop/)
-})
-
-test('amend should refuse a shared branch', async () => {
-  await assert.rejects(amend.action(), /shared branch develop/)
+test('preview overwrites its own branch', async () => {
+  repo.git('tag', '--no-sign', 'preview')
+  await preview()
+  repo.git('commit', '--amend', '-m', 'rewritten')
+  await preview()
+  assert.equal(repo.remoteGit('rev-parse', 'preview'), repo.git('rev-parse', 'HEAD'))
+  assert.equal(repo.git('tag', '--list'), 'preview', 'a tag of the same name is not touched')
 })

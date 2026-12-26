@@ -56,14 +56,8 @@ export function supportsHyperlinks ({ env = process.env, isTty = process.stdout.
 /**
  * @param {string} text
  * @param {string} url
- * @param {Object} [options]
- * @param {boolean} [options.enabled] - defaults to the terminal capability
- * @returns {string}
+ * @returns {string} the text alone when the terminal does not render links
  */
-export function hyperlink (text, url, options) {
-  const enabled = options?.enabled ?? supportsHyperlinks()
-
-  if (!enabled || !url) return text
-
-  return `${OSC_8}${url}${BEL}${text}${OSC_8}${BEL}`
+export function hyperlink (text, url) {
+  return supportsHyperlinks() ? `${OSC_8}${url}${BEL}${text}${OSC_8}${BEL}` : text
 }

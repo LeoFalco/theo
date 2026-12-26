@@ -90,7 +90,10 @@ fi
 BUN=$(command -v bun || echo ~/.bun/bin/bun)
 
 echo "▷ Installing dependencies..."
-"$BUN" install --frozen-lockfile >> /dev/null
+if ! "$BUN" install --frozen-lockfile >> /dev/null; then
+  echo "▷ Could not install the dependencies."
+  exit 1
+fi
 echo "▷ Installed dependencies."
 cd - >> /dev/null
 

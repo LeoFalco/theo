@@ -2,15 +2,14 @@
 
 import os from 'node:os'
 import chalk from 'chalk'
-import chalkTable from 'chalk-table'
 import { $ } from '../../core/exec.js'
-import { warn } from '../../core/patch-console-log.js'
+import { warn } from '../../core/log.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { listPullRequests, pullRequestUrl, shortRefName } from '../../core/azure.js'
-import { hyperlink, supportsHyperlinks } from '../../utils/hyperlink.js'
-import { truncate } from '../../utils/pulls.js'
+import { pullLink, truncate } from '../../utils/pulls.js'
+import { table } from '../../utils/table.js'
 
-const { bold, cyan, dim, green, magenta, red, underline, yellow } = chalk
+const { bold, cyan, dim, green, magenta, red, yellow } = chalk
 
 const SUBJECT_LIMIT = 50
 // shortcut: only the most recent pull requests are matched, raise it if old branches show no PR
@@ -24,57 +23,43 @@ const FORMAT = ['%(HEAD)', '%(refname:short)', '%(subject)', '%(authorname)', '%
  * @typedef {{ number: number, state: 'open' | 'draft' | 'merged' | 'closed', url: string }} BranchPull
  */
 
-class BranchCommand {
-  /**
-   * @param {Object} param
-   * @param {import('commander').Command} param.program
-   * */
-  install ({ program }) {
-    program
-      .command('branch')
-      .description('list local branches with last commit, author, upstream status and pull request')
-      .option('--json', 'print the raw data as json')
-      .action(this.action.bind(this))
+/**
+ * @param {Object} param
+ * @param {import('commander').Command} param.program
+ */
+export function install ({ program }) {
+  program
+    .command('branch')
+    .description('list local branches with last commit, author, upstream status and pull request')
+    .option('--json', 'print the raw data as json')
+    .action(action)
+}
+
+/** @param {{ json?: boolean }} options */
+async function action (options) {
+  const output = await $(['git', 'for-each-ref', '--sort=-committerdate', `--format=${FORMAT}`, 'refs/heads'], { log: 'none' })
+  const pulls = await fetchPulls()
+  const rows = parseBranches(output).map(branch => ({ ...branch, pull: pulls.get(branch.name) || null }))
+
+  if (options.json) {
+    console.log(JSON.stringify(rows, null, 2))
+    return
   }
 
-  /** @param {{ json?: boolean }} options */
-  async action (options) {
-    const output = await $(['git', 'for-each-ref', '--sort=-committerdate', `--format=${FORMAT}`, 'refs/heads'], { loading: false, disableLog: true })
-    const branches = parseBranches(output)
-    const pulls = await fetchPulls()
-    const rows = branches.map(branch => ({ ...branch, pull: pulls.get(branch.name) || null }))
+  const now = Date.now()
 
-    if (options.json) {
-      console.log(JSON.stringify(rows, null, 2))
-      return
-    }
-
-    const now = Date.now()
-    const linked = supportsHyperlinks()
-
-    console.log('')
-    console.log(chalkTable({
-      columns: [
-        { field: 'branch', name: cyan('Branch') },
-        { field: 'subject', name: cyan('Último commit') },
-        { field: 'author', name: cyan('Autor') },
-        { field: 'age', name: cyan('Quando') },
-        { field: 'remote', name: cyan('Remoto') },
-        { field: 'pull', name: cyan('PR') },
-        { field: 'worktree', name: cyan('Worktree') }
-      ]
-    }, rows.map(row => ({
-      branch: row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`,
-      subject: truncate(row.subject, SUBJECT_LIMIT),
-      author: cyan(row.author),
-      age: dim(formatAge(row.date, now)),
-      remote: formatRemote(row),
-      pull: formatPull(row.pull, linked),
-      worktree: row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')
-    }))))
-    console.log('')
-    console.log(dim(`${rows.length} branch(es)`))
-  }
+  console.log('')
+  console.log(table([
+    ['Branch', (row) => row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`],
+    ['Último commit', (row) => truncate(row.subject, SUBJECT_LIMIT)],
+    ['Autor', (row) => cyan(row.author)],
+    ['Quando', (row) => dim(formatAge(row.date, now))],
+    ['Remoto', formatRemote],
+    ['PR', (row) => row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-')],
+    ['Worktree', (row) => row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')]
+  ], rows))
+  console.log('')
+  console.log(dim(`${rows.length} branch(es)`))
 }
 
 /**
@@ -135,18 +120,6 @@ const PULL_STATE = {
 }
 
 /**
- * @param {BranchPull | null} pull
- * @param {boolean} linked
- */
-function formatPull (pull, linked) {
-  if (!pull) return dim('-')
-
-  const id = `#${pull.number}`
-  const cell = linked ? hyperlink(underline(id), pull.url, { enabled: true }) : id
-  return `${cell} ${PULL_STATE[pull.state]}`
-}
-
-/**
  * The most recent pull request of each source branch. A failing forge call degrades to no PR column.
  * @returns {Promise<Map<string, BranchPull>>}
  */
@@ -166,7 +139,7 @@ async function fetchPulls () {
 /** @returns {Promise<Array<BranchPull & { branch: string }>>} */
 async function fetchGithubPulls () {
   /** @type {Array<{ number: number, state: string, isDraft: boolean, headRefName: string, url: string }>} */
-  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(PULL_LIMIT), '--json', 'number,state,isDraft,headRefName,url'], { json: true, loading: false, disableLog: true })
+  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(PULL_LIMIT), '--json', 'number,state,isDraft,headRefName,url'], { json: true, log: 'none' })
 
   return pulls.map(pull => ({
     branch: pull.headRefName,
@@ -202,5 +175,3 @@ export function pickLatestPulls (pulls) {
   }
   return latest
 }
-
-export default new BranchCommand()

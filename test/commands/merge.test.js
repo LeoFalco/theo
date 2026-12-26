@@ -1,53 +1,60 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, mock, test } from 'bun:test'
-import * as exec from '../../src/core/exec.js'
+import { afterEach, test } from 'bun:test'
+import { action as merge } from '../../src/commands/merge/index.js'
+import { fakeSpawn } from '../helpers/spawn.js'
 
-/** @type {string[]} */
-let calls = []
-/** @type {((command: string) => any) | null} */
-let fake = null
-const real$ = exec.$
+const options = { confirm: true, admin: false, wait: false, approve: false }
 
-// mock.module leaks into other test files and rewrites `exec` itself, hence the captured real$ passthrough
-mock.module('../../src/core/exec.js', () => ({
-  ...exec,
-  $: (/** @type {any} */ command, /** @type {any} */ options) => {
-    if (!fake) return real$(command, options)
-    const line = Array.isArray(command) ? command.join(' ') : command
-    calls.push(line)
-    return Promise.resolve(fake(line))
-  }
-}))
+/** @type {ReturnType<typeof fakeSpawn>} */
+let spawn
+afterEach(() => spawn.restore())
 
-const { default: mergeCommand, merge } = await import('../../src/commands/merge/index.js')
+/**
+ * @param {(command: string) => boolean} mergeSucceeds
+ * @param {{ localHead?: string, branch?: string }} [state]
+ */
+function fakeForge (mergeSucceeds, { localHead = 'aaa', branch = 'feat' } = {}) {
+  spawn = fakeSpawn((command) => {
+    const line = command.join(' ')
+    if (line.startsWith('gh pr merge')) return mergeSucceeds(line) ? '' : { exitCode: 1 }
+    if (line.includes('headRefOid')) return JSON.stringify({ url: 'u', headRefOid: 'aaa', baseRefName: 'main' })
+    if (line.startsWith('gh run list')) return line.endsWith('queued') ? '[{"databaseId":7}]' : '[]'
+    if (line === 'git rev-parse HEAD') return localHead
+    if (line.includes('--symref')) return 'ref: refs/heads/main\tHEAD'
+    if (line.includes('--abbrev-ref')) return branch
+    return ''
+  })
+}
+const linesOf = (/** @type {string} */ prefix) => spawn.calls.map((command) => command.join(' ')).filter((line) => line.startsWith(prefix))
 
-afterEach(() => {
-  fake = null
-  calls = []
+test('falls back from the normal to the auto merge, never to the admin one', async () => {
+  fakeForge((command) => command.includes('--auto'))
+  await merge(options)
+
+  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash --delete-branch', 'gh pr merge --auto --squash --delete-branch'])
+  assert.deepEqual(linesOf('git branch -D'), [], 'the merge did not happen yet')
 })
 
-/** @param {(command: string) => boolean} succeeds */
-const mergeResult = (succeeds) => (/** @type {string} */ command) => ({ exitCode: succeeds(command) ? 0 : 1, stdout: '', stderr: '' })
+test('--admin merges first with admin, then cancels the runs and deletes the local branch', async () => {
+  fakeForge(() => true)
+  await merge({ ...options, admin: true })
 
-test('should try the normal merge first and never the admin merge without --admin', async () => {
-  fake = mergeResult(command => command.includes('--auto'))
-  assert.equal(await merge({ admin: false }), 'pending')
-  assert.ok(calls.every(command => !command.includes('--admin')))
-  assert.equal(calls.length, 2)
-  assert.ok(!calls[0].includes('--auto'), 'the normal merge comes before the auto merge')
+  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --admin --squash --delete-branch'])
+  assert.deepEqual(linesOf('gh run cancel'), ['gh run cancel 7'])
+  assert.deepEqual(linesOf('git branch -D'), ['git branch -D feat'])
 })
 
-test('should try the admin merge first with --admin', async () => {
-  fake = mergeResult(() => true)
-  assert.equal(await merge({ admin: true }), 'done')
-  assert.equal(calls.length, 1)
-  assert.ok(calls[0].includes('--admin'))
+test('refuses to merge when local HEAD differs from the pull request head', async () => {
+  fakeForge(() => true, { localHead: 'bbb' })
+  await assert.rejects(merge(options), /push \(or pull\) first/)
+  assert.deepEqual(linesOf('gh pr merge'), [])
 })
 
-test('should refuse to merge when local HEAD differs from the pull request head', async () => {
-  fake = (command) => command.includes('headRefOid') ? { url: 'u', headRefOid: 'aaa' } : command === 'git rev-parse HEAD' ? 'bbb' : 'x'
-  await assert.rejects(mergeCommand.action({ confirm: true, admin: false, wait: false, approve: false }), /push \(or pull\) first/)
-  assert.ok(calls.every(command => !command.startsWith('gh pr merge')))
+test('keeps a shared branch after merging it', async () => {
+  fakeForge(() => true, { branch: 'develop' })
+  await merge(options)
+  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash'])
+  assert.deepEqual(linesOf('git branch -D'), [])
 })

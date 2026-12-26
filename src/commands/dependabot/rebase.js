@@ -1,35 +1,34 @@
 import ora from 'ora'
 import { $ } from '../../core/exec.js'
-import { info } from '../../core/patch-console-log.js'
+import { info } from '../../core/log.js'
+
+const BOTS = ['dependabot', 'renovate']
 
 export async function rebaseAction (options) {
-  const allPrs = await $('gh pr list --limit 1000 --json number,author', { json: true })
-  const prs = allPrs.filter(pr => {
-    const author = pr.author.login.toLowerCase()
-    return author.includes('dependabot') || author.includes('renovate')
-  })
+  const openPulls = await $(['gh', 'pr', 'list', '--limit', '1000', '--json', 'number,author'], { json: true })
+  const pulls = openPulls
+    .map(({ number, author }) => ({ number, login: author.login, bot: BOTS.find(bot => author.login.toLowerCase().includes(bot)) }))
+    .filter(({ bot }) => bot)
 
-  if (!prs || prs.length === 0) {
+  if (pulls.length === 0) {
     info('No open Dependabot or Renovate PRs found.')
     return
   }
 
-  for (const pr of prs) {
-    const { number, author } = pr
-    const botName = author.login.toLowerCase().includes('dependabot') ? 'dependabot' : 'renovate'
-
-    const spinner = ora({ text: `PR #${number} by ${author.login} — commenting @${botName} rebase` }).start()
+  for (const { number, login, bot } of pulls) {
+    const label = `PR #${number} by ${login}`
+    const spinner = ora({ text: `${label} — commenting @${bot} rebase` }).start()
     try {
-      await $(['gh', 'pr', 'comment', String(number), '--body', `@${botName} rebase`], { loading: false, disableLog: true })
+      await $(['gh', 'pr', 'comment', String(number), '--body', `@${bot} rebase`], { log: 'none' })
 
       if (options.merge) {
-        spinner.text = `PR #${number} by ${author.login} — enabling auto-merge`
-        await $(`gh pr merge ${number} --auto --squash`, { loading: false, disableLog: true })
+        spinner.text = `${label} — enabling auto-merge`
+        await $(['gh', 'pr', 'merge', String(number), '--auto', '--squash'], { log: 'none' })
       }
 
-      spinner.succeed(`PR #${number} by ${author.login} — done`)
+      spinner.succeed(`${label} — done`)
     } catch (err) {
-      spinner.fail(`PR #${number} by ${author.login} — ${err.message}`)
+      spinner.fail(`${label} — ${err.message}`)
     }
   }
 

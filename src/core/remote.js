@@ -1,7 +1,7 @@
 // @ts-check
 
 import { UserError } from './errors.js'
-import { $ } from './exec.js'
+import { run } from './exec.js'
 
 /**
  * @typedef {Object} RemoteInfo
@@ -10,7 +10,6 @@ import { $ } from './exec.js'
  * @property {string} repository
  * @property {string} [project] - Azure DevOps only
  * @property {string} [organizationUrl] - Azure DevOps only
- * @property {string} url - the raw remote url
  */
 
 // git@ssh.dev.azure.com:v3/{org}/{project}/{repo}
@@ -32,13 +31,9 @@ const GITHUB_PATTERN = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/
  * @returns {RemoteInfo | null}
  */
 export function parseRemoteUrl (url) {
-  const remoteUrl = (url || '').trim()
-
-  if (!remoteUrl) return null
-
-  const azureMatch = remoteUrl.match(AZURE_SSH_PATTERN)
-    || remoteUrl.match(AZURE_HTTPS_PATTERN)
-    || remoteUrl.match(AZURE_VISUAL_STUDIO_PATTERN)
+  const azureMatch = url.match(AZURE_SSH_PATTERN)
+    || url.match(AZURE_HTTPS_PATTERN)
+    || url.match(AZURE_VISUAL_STUDIO_PATTERN)
 
   if (azureMatch) {
     const [, organization, project, repository] = azureMatch
@@ -48,12 +43,11 @@ export function parseRemoteUrl (url) {
       owner: decode(organization),
       project: decode(project),
       repository: decode(repository),
-      organizationUrl: `https://dev.azure.com/${organization}`,
-      url: remoteUrl
+      organizationUrl: `https://dev.azure.com/${organization}`
     }
   }
 
-  const githubMatch = remoteUrl.match(GITHUB_PATTERN)
+  const githubMatch = url.match(GITHUB_PATTERN)
 
   if (githubMatch) {
     const [, owner, repository] = githubMatch
@@ -61,8 +55,7 @@ export function parseRemoteUrl (url) {
     return {
       provider: 'github',
       owner: decode(owner),
-      repository: decode(repository),
-      url: remoteUrl
+      repository: decode(repository)
     }
   }
 
@@ -73,7 +66,7 @@ export function parseRemoteUrl (url) {
  * @returns {Promise<RemoteInfo | null>} null outside a repository or on an unknown forge
  */
 export async function getRemoteInfo () {
-  return parseRemoteUrl(await $('git remote get-url origin', { loading: false, disableLog: true, reject: false }))
+  return parseRemoteUrl((await run(['git', 'remote', 'get-url', 'origin'], { log: 'none' })).stdout)
 }
 
 /** @returns {Promise<RemoteInfo>} */

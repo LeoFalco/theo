@@ -1,52 +1,50 @@
-import { $ } from '../../core/exec.js'
-import { error, info, warn } from '../../core/patch-console-log.js'
+import { AZURE_CLI_INSTALL, AZURE_EXTENSION_INSTALL } from '../../core/azure.js'
+import { run } from '../../core/exec.js'
+import { error, info, warn } from '../../core/log.js'
 
 const AZURE_ONLY = 'it is only needed for Azure DevOps repositories'
 
-// tools without `required` only serve some commands, so missing them is a warning
 const TOOLS = [
-  { name: 'git', required: true, install: 'https://git-scm.com/downloads', version: (stdout) => stdout.split(' ')[2] },
-  { name: 'gh', required: true, install: 'https://cli.github.com', version: (stdout) => stdout.split(' ')[2] },
+  { name: 'git', required: true, install: 'please install it from https://git-scm.com/downloads', version: /version (\S+)/ },
+  { name: 'gh', required: true, install: 'please install it from https://cli.github.com', version: /version (\S+)/ },
   {
     name: 'az',
-    install: `${AZURE_ONLY}: https://learn.microsoft.com/cli/azure/install-azure-cli`,
-    version: (stdout) => stdout.split(/\s+/)[1],
-    check: (stdout) => stdout.includes('azure-devops') || `the azure-devops extension of az is not installed, ${AZURE_ONLY}: az extension add --name azure-devops`
+    required: false,
+    install: `${AZURE_ONLY}: ${AZURE_CLI_INSTALL}`,
+    version: /azure-cli\s+(\S+)/,
+    extension: { name: 'azure-devops', install: `${AZURE_ONLY}: ${AZURE_EXTENSION_INSTALL}` }
   }
 ]
 
-class DoctorCommand {
-  install ({ program }) {
-    program
-      .command('doctor')
-      .description('Check if all required tools are installed')
-      .action(this.action.bind(this))
-  }
-
-  async action () {
-    let missing = false
-
-    for (const tool of TOOLS) {
-      const result = await $([tool.name, '--version'], { reject: false, returnProperty: 'all' })
-
-      if (!result.success) {
-        missing ||= Boolean(tool.required)
-        warn(`${tool.name} is not installed, ${tool.required ? 'please install it from ' : ''}${tool.install}`)
-        continue
-      }
-
-      info(`${tool.name} is successfully installed, found version: ${tool.version(result.stdout)}`)
-      const problem = tool.check?.(result.stdout)
-      if (typeof problem === 'string') warn(problem)
-    }
-
-    if (missing) {
-      error('Some tools are not installed, please install them')
-      process.exitCode = 1
-    } else {
-      info('All tools are installed')
-    }
-  }
+export function install ({ program }) {
+  program
+    .command('doctor')
+    .description('Check if all required tools are installed')
+    .action(action)
 }
 
-export default new DoctorCommand()
+async function action () {
+  let missing = false
+
+  for (const { name, required, install, version, extension } of TOOLS) {
+    const { success, stdout } = await run([name, '--version'])
+
+    if (!success) {
+      missing ||= required
+      warn(`${name} is not installed, ${install}`)
+      continue
+    }
+
+    info(`${name} is successfully installed, found version: ${stdout.match(version)?.[1]}`)
+    if (extension && !stdout.includes(extension.name)) {
+      warn(`the ${extension.name} extension of ${name} is not installed, ${extension.install}`)
+    }
+  }
+
+  if (missing) {
+    error('Some tools are not installed, please install them')
+    process.exitCode = 1
+  } else {
+    info('All tools are installed')
+  }
+}

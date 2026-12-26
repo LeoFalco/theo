@@ -1,28 +1,37 @@
 // @ts-check
 
+import chalk from 'chalk'
 import { differenceInDays } from 'date-fns/differenceInDays'
 import { parseISO } from 'date-fns/parseISO'
+import { hyperlink, supportsHyperlinks } from './hyperlink.js'
 
 /**
- * @param {string | undefined} text
+ * @param {string} text
  * @param {number} limit
  * @returns {string}
  */
 export function truncate (text, limit) {
-  const value = String(text || '')
-
-  if (value.length <= limit) return value
-
-  return `${value.slice(0, limit - 3)}...`
+  return text.length <= limit ? text : `${text.slice(0, limit - 3)}...`
 }
 
 /**
- * @param {string | undefined} createdAt - iso date
+ * A fresh pull request counts as one day.
+ * @param {string} createdAt - iso date
  * @param {Date | number} [now]
  */
 export function ageInDays (createdAt, now = Date.now()) {
-  // an unparseable date yields NaN, which Math.max would propagate
-  return Math.max(differenceInDays(now, parseISO(String(createdAt || ''))) || 0, 1)
+  return Math.max(differenceInDays(now, parseISO(createdAt)), 1)
+}
+
+/**
+ * The number of a pull request, linked to it. The underline tells the reader it is clickable, so it
+ * is only drawn when the terminal renders the link.
+ * @param {number} number
+ * @param {string} url
+ */
+export function pullLink (number, url) {
+  const id = `#${number}`
+  return supportsHyperlinks() ? hyperlink(chalk.underline(id), url) : id
 }
 
 /**
@@ -38,12 +47,12 @@ export function authorLabel (author) {
 }
 
 /**
- * @param {string[]} [members] - logins, azure unique names or display names
- * @returns {(author: { login?: string, name?: string } | undefined) => boolean}
+ * @param {string[]} members - logins, azure unique names or display names; none matches everyone
+ * @returns {(pull: { author: { login?: string, name?: string } }) => boolean}
  */
-export function teamFilter (members = []) {
-  const set = new Set(members.map((member) => String(member || '').toLowerCase()))
-  return (author) => set.size === 0
-    || set.has(String(author?.login || '').toLowerCase())
-    || set.has(String(author?.name || '').toLowerCase())
+export function teamFilter (members) {
+  const set = new Set(members.map((member) => member.toLowerCase()))
+  return ({ author }) => set.size === 0
+    || set.has(String(author.login).toLowerCase())
+    || set.has(String(author.name).toLowerCase())
 }

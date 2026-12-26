@@ -39,7 +39,7 @@ function Show-Changelog([string]$installDir, [string]$oldHead) {
 
   foreach ($key in $groups.Keys) {
     if ($groups[$key].Count -gt 0) {
-      Write-Host "$key:"
+      Write-Host "${key}:"
       foreach ($commit in @($groups[$key])) { Write-Host "  * $commit" }
       Write-Host ''
     }

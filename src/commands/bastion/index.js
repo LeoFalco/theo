@@ -1,61 +1,54 @@
 import chalk from 'chalk'
 import clipboard from 'clipboardy'
 import { oraPromise as loadingSpinner } from 'ora'
-import { eC2Facade } from './ec2.js'
+import { getInstance, listSecurityGroups, setSecurityGroups, startInstance, stopInstance, syncMySshIngress } from './ec2.js'
 
 const { blue, green, red } = chalk
-const instanceId = 'i-04884a513b9b40bdb'
 
-class BastionCommand {
-  install ({ program }) {
-    const bastion = program
-      .command('bastion')
-      .description('Manage the FSM bastion EC2 instance')
+export function install ({ program }) {
+  const bastion = program
+    .command('bastion')
+    .description('Manage the FSM bastion EC2 instance')
 
-    bastion
-      .command('start', { isDefault: true })
-      .description('Starts the instance')
-      .action(start)
+  bastion
+    .command('start', { isDefault: true })
+    .description('Starts the instance')
+    .action(start)
 
-    bastion
-      .command('stop')
-      .description('Stops the instance')
-      .action(stop)
+  bastion
+    .command('stop')
+    .description('Stops the instance')
+    .action(stop)
 
-    bastion
-      .command('state')
-      .description('Shows the instance state')
-      .action(state)
+  bastion
+    .command('state')
+    .description('Shows the instance state')
+    .action(state)
 
-    bastion
-      .command('ip')
-      .description('Authorize current public IP for SSH on the bastion SG')
-      .action(syncIp)
+  bastion
+    .command('ip')
+    .description('Authorize current public IP for SSH on the bastion SG')
+    .action(syncIp)
 
-    bastion
-      .command('group')
-      .description('assign security groups')
-      .option('-a, --add <id>', 'add group by id')
-      .option('-r, --remove <id>', 'remove group by id')
-      .option('-s, --search <searchTerm>', 'search for not linked groups')
-      .action(group)
-  }
+  bastion
+    .command('group')
+    .description('assign security groups')
+    .option('-a, --add <id>', 'add group by id')
+    .option('-r, --remove <id>', 'remove group by id')
+    .option('-s, --search <searchTerm>', 'search for not linked groups')
+    .action(group)
 }
 
 async function start () {
-  const instance = await loadingSpinner(eC2Facade.startInstance({ instanceId }), {
+  const instance = await loadingSpinner(startInstance(), {
     text: 'Starting instance...',
     failText: 'Failed to start instance',
     successText: 'Instance started!'
   })
 
-  await loadingSpinner(eC2Facade.syncMySshIngress({ instanceId }), {
-    text: 'Authorizing current IP for SSH...',
-    failText: 'Failed to authorize current IP',
-    successText: 'SSH ingress in sync with current IP!'
-  })
+  await syncIp()
 
-  const sshCommand = `ssh -i ~/.ssh/developer.pem ubuntu@${instance?.PublicDnsName} -o ServerAliveInterval=60`
+  const sshCommand = `ssh -i ~/.ssh/developer.pem ubuntu@${instance.PublicDnsName} -o ServerAliveInterval=60`
 
   console.log('')
   console.log(sshCommand)
@@ -66,9 +59,7 @@ async function start () {
 }
 
 async function stop () {
-  const stopInstancePromise = eC2Facade.stopInstance({ instanceId })
-
-  await loadingSpinner(stopInstancePromise, {
+  await loadingSpinner(stopInstance(), {
     text: 'Stopping instance...',
     failText: 'Failed to stop instance',
     successText: 'Instance stopped!'
@@ -76,64 +67,43 @@ async function stop () {
 }
 
 async function state () {
-  const instance = await eC2Facade.getInstance({ instanceId })
-  const color = isRunning(instance) ? green : red
-  console.log(blue(`instance state is ${color(instance?.State?.Name)}`))
-}
-
-function isRunning (instance) {
-  return instance?.State?.Name === 'running'
+  const { State: { Name: name } } = await getInstance()
+  const color = name === 'running' ? green : red
+  console.log(blue(`instance state is ${color(name)}`))
 }
 
 async function syncIp () {
-  await loadingSpinner(eC2Facade.syncMySshIngress({ instanceId }), {
+  await loadingSpinner(syncMySshIngress(), {
     text: 'Authorizing current IP for SSH...',
     failText: 'Failed to authorize current IP',
     successText: 'SSH ingress in sync with current IP!'
   })
 }
 
-async function group (params) {
-  params.search = params.search || ''
+async function group ({ add, remove, search = '' }) {
+  const { linked, notLinked } = await listSecurityGroups()
+  const matching = notLinked.filter(group => group.GroupId.includes(search) || group.GroupName.includes(search))
 
-  console.log('Listing security groups for instance:', instanceId, JSON.stringify(params, null, 2))
-  const groups = await eC2Facade.listSecurityGroups({ instanceId })
+  printGroups('Linked groups:', linked.length, linked)
+  printGroups('Not linked groups:', notLinked.length, matching)
 
-  console.log('Linked groups: ', groups.linked.length)
-  for (const group of groups.linked) {
-    console.log(` - ${group.GroupId} ${group.GroupName}`)
-  }
+  const currentIds = linked.map(group => group.GroupId)
+  const newIds = [...new Set([...currentIds, ...(add ? [add] : [])])].filter(id => id !== remove)
 
-  console.log('Not linked groups:', groups.notLinked.length)
-  for (const group of groups.notLinked.filter(group => group.GroupId.includes(params.search) || group.GroupName.includes(params.search))) {
-    console.log(` - ${group.GroupId} ${group.GroupName}`)
-  }
-
-  const currentGroupIds = groups.linked.map(group => group.GroupId)
-  const newGroupIds = [...currentGroupIds]
-
-  if (params.add && !newGroupIds.includes(params.add)) {
-    newGroupIds.push(params.add)
-  }
-
-  if (params.remove && newGroupIds.includes(params.remove)) {
-    newGroupIds.splice(newGroupIds.indexOf(params.remove), 1)
-  }
-
-  if (JSON.stringify(currentGroupIds) === JSON.stringify(newGroupIds)) {
-    console.log('noting to change')
+  if (newIds.join() === currentIds.join()) {
+    console.log('nothing to change')
     return
   }
 
-  console.log('currentGroupIds', currentGroupIds)
-  console.log('newGroupIds', newGroupIds)
+  console.log('currentGroupIds', currentIds)
+  console.log('newGroupIds', newIds)
 
-  await eC2Facade.setSecurityGroups({
-    instanceId,
-    groupIds: newGroupIds
-  })
+  await setSecurityGroups(newIds)
 
   console.log('groups set')
 }
 
-export default new BastionCommand()
+function printGroups (title, total, groups) {
+  console.log(title, total)
+  for (const group of groups) console.log(` - ${group.GroupId} ${group.GroupName}`)
+}
