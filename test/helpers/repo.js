@@ -14,7 +14,8 @@ setDefaultTimeout(30_000)
  */
 export function createRepo (defaultBranch = 'main') {
   const originalCwd = process.cwd()
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'theo-')))
+  // native: only it expands the 8.3 short names of Windows (RUNNER~1), as git does
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'theo-')))
   const remote = join(root, 'remote.git')
   const dir = join(root, 'work')
 
