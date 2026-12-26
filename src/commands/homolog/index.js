@@ -1,6 +1,6 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
-import { currentBranch, resolveDefaultBranch } from '../../core/git.js'
+import { applyOrAbort, currentBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
 
 export function install ({ program }) {
   program
@@ -26,16 +26,16 @@ async function rebuildHomolog ({ initialBranch, defaultBranch }) {
   // explicit refspec: a --single-branch clone does not fetch homolog by default
   await $(['git', 'fetch', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*'])
 
-  const remoteHomolog = await run(['git', 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/homolog'])
-  await $(['git', 'checkout', '--detach', remoteHomolog.success ? 'origin/homolog' : `origin/${defaultBranch}`])
-  await applyOrAbort(['git', 'rebase', `origin/${defaultBranch}`], `rebase homolog onto ${defaultBranch}`)
+  const remoteHomolog = await resolveRef('refs/remotes/origin/homolog')
+  await $(['git', 'checkout', '--detach', remoteHomolog ? 'origin/homolog' : `origin/${defaultBranch}`])
+  await apply(['rebase', `origin/${defaultBranch}`], `rebase homolog onto ${defaultBranch}`)
 
   for (const commit of pendingCommits(await $(['git', 'cherry', 'HEAD', initialBranch]))) {
-    await applyOrAbort(['git', 'cherry-pick', commit], `cherry-pick ${commit} onto homolog`)
+    await apply(['cherry-pick', commit], `cherry-pick ${commit} onto homolog`)
   }
 
   // the lease expects the homolog that was rebased, or none at all ("homolog:" with an empty value)
-  const lease = `--force-with-lease=homolog:${remoteHomolog.stdout}`
+  const lease = `--force-with-lease=homolog:${remoteHomolog}`
   const pushed = await run(['git', 'push', 'origin', 'HEAD:refs/heads/homolog', lease, '--no-verify'])
   if (!pushed.success) {
     throw new UserError(pushed.stderr.includes('stale info')
@@ -44,17 +44,9 @@ async function rebuildHomolog ({ initialBranch, defaultBranch }) {
   }
 }
 
-/**
- * @param {string[]} command - a git operation that stops half way on a conflict
- * @param {string} description
- */
-async function applyOrAbort (command, description) {
-  const { success, stderr } = await run(command)
-  if (success) return
-
-  const [git, operation] = command
-  await run([git, operation, '--abort'])
-  throw new UserError(`Could not ${description}, nothing was pushed\n\n${stderr}`)
+async function apply (command, description) {
+  const { success, stderr } = await applyOrAbort(command)
+  if (!success) throw new UserError(`Could not ${description}, nothing was pushed\n\n${stderr}`)
 }
 
 // `git cherry` marks with "+" the commits whose patch is not on the upstream yet

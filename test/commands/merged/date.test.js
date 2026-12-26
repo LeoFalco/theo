@@ -2,7 +2,7 @@
 
 import assert from 'node:assert'
 import { test } from 'bun:test'
-import { addDays, relativeDay, saoPauloDateTime, saoPauloDay } from '../../src/utils/date.js'
+import { addDays, relativeDay, saoPauloDateTime, saoPauloDay } from '../../../src/commands/merged/date.js'
 
 // 22:30 of january 1st in Sao Paulo, already january 2nd in UTC
 const lateEvening = new Date('2026-01-02T01:30:00Z')

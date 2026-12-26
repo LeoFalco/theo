@@ -8,7 +8,7 @@ import { mapWithConcurrency } from '../utils/concurrency.js'
  * @typedef {import('./remote.js').RemoteInfo} RemoteInfo
  * @typedef {Record<string, any>} AzurePullRequest
  * @typedef {'clean' | 'conflict' | 'checking' | 'unknown'} MergeState
- * @typedef {'approved' | 'rejected' | 'running' | 'none'} CiStatus - same vocabulary on both forges
+ * @typedef {import('./pulls.js').CiStatus} CiStatus
  * @typedef {{ approved: number, pending: number, waiting: number, rejected: number }} VoteSummary
  */
 
@@ -257,11 +257,24 @@ export function resolveCiStatus (evaluations) {
 }
 
 /**
- * The author in the `{ login, name }` shape GitHub uses: azure identifies people by e-mail.
+ * Azure identifies people by e-mail.
  * @param {{ uniqueName?: string, displayName?: string } | undefined} createdBy
+ * @returns {import('./pulls.js').Author}
  */
 export function pullRequestAuthor (createdBy = {}) {
   return { login: createdBy.uniqueName || createdBy.displayName, name: createdBy.displayName }
+}
+
+/**
+ * @param {string[]} members - unique names or display names; none matches everyone
+ * @returns {(pullRequest: AzurePullRequest) => boolean} whether a member created the pull request
+ */
+export function createdByTeam (members) {
+  const team = new Set(members.map((member) => member.toLowerCase()))
+  return ({ createdBy }) => {
+    const { login, name } = pullRequestAuthor(createdBy)
+    return team.size === 0 || team.has(String(login).toLowerCase()) || team.has(String(name).toLowerCase())
+  }
 }
 
 /**

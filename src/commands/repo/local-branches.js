@@ -1,7 +1,7 @@
 // @ts-check
 
-import { $, run } from '../../core/exec.js'
-import { listRemoteBranches } from '../../core/git.js'
+import { run } from '../../core/exec.js'
+import { listRefs, listRemoteBranches } from '../../core/git.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 
 export const GIT_CONCURRENCY = 8
@@ -17,12 +17,10 @@ export const GIT_CONCURRENCY = 8
 
 /** @returns {Promise<LocalBranch[]>} */
 export async function listLocalBranches () {
-  // %1f, unlike a tab, survives the trim of the output when the last fields are empty
-  const output = await $(['git', 'for-each-ref', '--format=%(refname:short)%1f%(upstream:track)%1f%(authoremail:trim)', 'refs/heads'], { log: 'none' })
+  const rows = await listRefs('refs/heads', ['refname:lstrip=2', 'upstream:track', 'authoremail:trim'])
   const remoteBranches = await listRemoteBranches()
 
-  return mapWithConcurrency(output.split('\n').filter(Boolean), GIT_CONCURRENCY, async (line) => {
-    const [name, track, author] = line.split('\x1f')
+  return mapWithConcurrency(rows, GIT_CONCURRENCY, async ([name, track, author]) => {
     const remoteSha = remoteBranches.get(name) ?? ''
     return { name, gone: track.includes('gone'), remoteSha, behind: remoteSha !== '' && await isBehind(name, remoteSha), author }
   })

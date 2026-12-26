@@ -19,15 +19,8 @@ try {
   if (err.name === 'ExitPromptError') {
     info(err.message)
   } else {
-    error(formatErrorMessage(err))
+    error(red(err.message))
     if (!(err instanceof UserError)) error(err.stack)
   }
   process.exitCode = 1
-}
-
-function formatErrorMessage (error) {
-  return error.message
-    .split('\n')
-    .map((line, index) => red(index === 0 ? line : ' '.repeat(7) + line))
-    .join('\n')
 }

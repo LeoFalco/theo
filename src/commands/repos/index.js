@@ -13,8 +13,8 @@ const ADMIN = 'admin'
 // da mais alta para a mais baixa
 const MERGE_PERMISSIONS = [ADMIN, 'maintain', 'push']
 
-// Severidades do Dependabot da mais grave para a menos grave.
-// A ordem define como cada nível aparece na coluna de vulnerabilidades.
+// severidades do Dependabot, da mais grave para a menos grave
+/** @type {Array<{ key: Severity, color: (text: string) => string }>} */
 const SEVERITIES = [
   { key: 'critical', color: chalk.magenta },
   { key: 'high', color: chalk.red },
@@ -23,8 +23,9 @@ const SEVERITIES = [
 ]
 
 /**
- * @typedef {{ total: number, critical: number, high: number, medium: number, low: number }} Counts
- * @typedef {{ repo: string, permission: string, counts: Counts | null, failed: boolean, vulnerabilities: string }} Row
+ * @typedef {'critical' | 'high' | 'medium' | 'low'} Severity
+ * @typedef {{ total: number } & Record<Severity, number>} Counts
+ * @typedef {{ repo: string, permission: string, counts: Counts | null, failed: boolean }} Row
  */
 
 /**
@@ -105,12 +106,13 @@ async function fetchMergeableRepos (org) {
  * @returns {Promise<Row>}
  */
 async function withVulnerabilities (org, row) {
-  if (row.permission !== ADMIN) {
-    return { ...row, counts: null, failed: false, vulnerabilities: chalk.dim('-') }
-  }
+  if (row.permission !== ADMIN) return { ...row, counts: null, failed: false }
+  return { ...row, ...await countVulnerabilities(org, row.repo) }
+}
 
-  const { counts, failed } = await countVulnerabilities(org, row.repo)
-  return { ...row, counts, failed, vulnerabilities: formatVulnerabilities(counts) }
+/** @param {(severity: Severity) => number} count */
+function bySeverity (count) {
+  return /** @type {Record<Severity, number>} */ (Object.fromEntries(SEVERITIES.map(({ key }) => [key, count(key)])))
 }
 
 /**
@@ -118,17 +120,8 @@ async function withVulnerabilities (org, row) {
  * @returns {Counts}
  */
 export function sumTotals (rows) {
-  const totals = { total: 0, critical: 0, high: 0, medium: 0, low: 0 }
-
-  for (const row of rows) {
-    if (!row.counts) continue
-    totals.total += row.counts.total
-    for (const { key } of SEVERITIES) {
-      totals[key] += row.counts[key]
-    }
-  }
-
-  return totals
+  const sum = (/** @type {keyof Counts} */ key) => rows.reduce((total, { counts }) => total + (counts?.[key] ?? 0), 0)
+  return { total: sum('total'), ...bySeverity(sum) }
 }
 
 /**
@@ -147,10 +140,7 @@ export function formatDelta (current, previous) {
 
 const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.json')
 
-/**
- * Le o snapshot de totais do ultimo run integro.
- * @returns {Promise<Counts | null>}
- */
+/** @returns {Promise<Counts | null>} */
 async function readPreviousTotals () {
   try {
     const content = await readFile(SNAPSHOT_PATH, { encoding: 'utf8' })
@@ -205,17 +195,15 @@ async function countVulnerabilities (org, repo) {
   /** @type {Array<{ security_advisory: { severity: string } }>} */
   const alerts = JSON.parse(result.stdout)
   const count = (/** @type {string} */ severity) => alerts.filter((alert) => alert.security_advisory.severity === severity).length
-  return {
-    counts: { total: alerts.length, critical: count('critical'), high: count('high'), medium: count('medium'), low: count('low') },
-    failed: false
-  }
+  return { counts: { total: alerts.length, ...bySeverity(count) }, failed: false }
 }
 
 /**
- * @param {Counts | null} counts
+ * @param {Row} row
  * @returns {string}
  */
-function formatVulnerabilities (counts) {
+function formatVulnerabilities ({ permission, counts }) {
+  if (permission !== ADMIN) return chalk.dim('-')
   if (counts === null) return chalk.dim('n/d')
   if (counts.total === 0) return chalk.green('0')
 
@@ -233,7 +221,7 @@ function printTable (rows) {
   console.log(table([
     ['Repo', (row) => row.repo],
     ['Permissão', (row) => row.permission],
-    ['Vulnerabilidades', (row) => row.vulnerabilities]
+    ['Vulnerabilidades', formatVulnerabilities]
   ], rows))
   console.log('')
   console.log(chalk.dim(`${rows.length} repositórios`))

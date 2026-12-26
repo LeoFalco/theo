@@ -52,7 +52,6 @@ if [ -d ~/.fc-tools ]; then
   echo "▷ The old ~/.fc-tools directory is no longer used and can be removed with 'rm -rf ~/.fc-tools'."
 fi
 
-# if theo directory not exists
 if [ ! -d ~/.theo ]; then
   echo "▷ Cloning theo..."
   git clone https://github.com/LeoFalco/theo.git ~/.theo --depth 1
@@ -99,36 +98,21 @@ cd - >> /dev/null
 
 show_changelog
 
-if [ -f ~/.bashrc ]; then
-  if ! grep -q "\.theo" ~/.bashrc; then
-    echo "▷ Adding theo to bashrc..."
-    printf '\nsource ~/.theo/scripts/alias.sh\n' >> ~/.bashrc
-    echo "▷ Added theo to bashrc."
+add_to_shell() {
+  shell_name=$1 rc_file=$2 alias_file=$3
+  [ -f "$rc_file" ] || return 0
+  if grep -q "\.theo" "$rc_file"; then
+    echo "▷ theo already added to $shell_name."
   else
-    echo "▷ theo already added to bashrc."
+    echo "▷ Adding theo to $shell_name..."
+    printf '\nsource ~/.theo/scripts/%s\n' "$alias_file" >> "$rc_file"
+    echo "▷ Added theo to $shell_name."
   fi
-fi
+}
 
-if [ -f ~/.zshrc ]; then
-  if ! grep -q "\.theo" ~/.zshrc; then
-    echo "▷ Adding theo to zshrc..."
-    echo
-    printf '\nsource ~/.theo/scripts/alias.sh\n' >> ~/.zshrc
-    echo "▷ Added theo to zshrc."
-  else
-    echo "▷ theo already added to zshrc."
-  fi
-fi
-
-if [ -f ~/.config/fish/config.fish ]; then
-  if ! grep -q "\.theo" ~/.config/fish/config.fish; then
-    echo "▷ Adding theo to fish..."
-    printf '\nsource ~/.theo/scripts/alias.fish.sh\n' >> ~/.config/fish/config.fish
-    echo "▷ Added theo to fish."
-  else
-    echo "▷ theo already added to fish."
-  fi
-fi
+add_to_shell bashrc ~/.bashrc alias.sh
+add_to_shell zshrc ~/.zshrc alias.sh
+add_to_shell fish ~/.config/fish/config.fish alias.fish.sh
 
 echo "▷ theo installed."
 echo "▷ Restart your terminal to use theo."

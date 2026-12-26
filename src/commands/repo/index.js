@@ -3,8 +3,7 @@
 import chalk from 'chalk'
 import inquirer from 'inquirer'
 import { $, run } from '../../core/exec.js'
-import { UserError } from '../../core/errors.js'
-import { assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, refExists, resolveDefaultBranch, summarizeGitError, userEmail } from '../../core/git.js'
+import { applyOrAbort, assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, ownAuthorFilter, resolveDefaultBranch, resolveRef, summarizeGitError, updateBaseBranch } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
@@ -43,19 +42,22 @@ export async function clean (options) {
   // A branch default do remote é a de produção: serve de referência, mas nunca é
   // rebaseada nem deletada. Quando existe `develop`, é ela que agrega o time.
   const defaultBranch = await resolveDefaultBranch()
-  const baseBranch = options.baseBranch || (await refExists('refs/remotes/origin/develop') ? 'develop' : defaultBranch)
+  const baseBranch = options.baseBranch || (await resolveRef('refs/remotes/origin/develop') ? 'develop' : defaultBranch)
   /** @type {IsProtected} */
   const isProtected = (branch) => branch === baseBranch || isSharedBranch(branch, defaultBranch)
 
-  const me = await userEmail()
+  const isMine = await ownAuthorFilter()
   const workTrees = await listWorkTrees()
 
   if (defaultBranch !== baseBranch) await updateDefaultBranch({ defaultBranch, workTrees })
+  // a base decide o que já foi mergeado e é sobre ela que todo mundo é rebaseado
   await updateBaseBranch({ baseBranch, workTrees, initialBranch })
 
-  const mergeStateOf = await mergeStateAgainst(baseBranch)
+  const mergeStateOfRef = await mergeStateAgainst(baseBranch)
+  // só o nome apontaria para uma tag homônima, e a branch seria deletada pelo estado da tag
+  const mergeStateOf = (/** @type {string} */ branch) => mergeStateOfRef(`refs/heads/${branch}`)
   const branches = await mapWithConcurrency(await listCandidates({ isProtected, workTrees }), GIT_CONCURRENCY, async (branch) => ({ ...branch, merge: await mergeStateOf(branch.name) }))
-  const plan = { ...planBranches({ branches, baseBranch, me }), worktrees: removableWorkTrees(workTrees) }
+  const plan = { ...planBranches({ branches, baseBranch, isMine }), worktrees: removableWorkTrees(workTrees) }
 
   if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
     info(`Nenhuma branch local para rebasear ou deletar em relação a ${baseBranch}`)
@@ -84,7 +86,7 @@ export async function clean (options) {
     warn(`Branches puladas por conflito ou checkout falho (resolva na mão): ${skipped.join(', ')}`)
   }
 
-  await deleteMergedRemoteBranches({ baseBranch, isProtected, me })
+  await deleteMergedRemoteBranches({ baseBranch, isProtected, isMine })
 }
 
 /**
@@ -101,7 +103,7 @@ async function listCandidates ({ isProtected, workTrees }) {
  * @param {{ defaultBranch: string, workTrees: WorkTree[] }} params
  */
 async function updateDefaultBranch ({ defaultBranch, workTrees }) {
-  if (!await refExists(`refs/heads/${defaultBranch}`)) return
+  if (!await resolveRef(`refs/heads/${defaultBranch}`)) return
 
   const workTree = workTrees.find(({ branch }) => branch === defaultBranch)
   if (workTree && !workTree.isCurrent) return
@@ -113,50 +115,6 @@ async function updateDefaultBranch ({ defaultBranch, workTrees }) {
   if (!result.success) {
     warn(`Não foi possível atualizar ${defaultBranch} por fast-forward — deixando como está`)
   }
-}
-
-/**
- * Deixa a base em dia antes de calcular o plano: é ela que decide o que já foi mergeado e é
- * sobre ela que todo mundo é rebaseado. Commits locais da base são rebaseados, nunca viram merge commit.
- * @param {{ baseBranch: string, workTrees: WorkTree[], initialBranch: string }} params
- */
-async function updateBaseBranch ({ baseBranch, workTrees, initialBranch }) {
-  const workTree = workTrees.find(({ branch }) => branch === baseBranch)
-  if (workTree) {
-    await rebaseOnRemote(baseBranch, workTree.path)
-    return
-  }
-
-  if ((await fastForward(baseBranch)).success) return
-
-  const checkout = await run(['git', 'checkout', baseBranch])
-  if (!checkout.success) throw baseUpdateError(baseBranch, checkout.stderr)
-  try {
-    await rebaseOnRemote(baseBranch)
-  } finally {
-    await run(['git', 'checkout', initialBranch])
-  }
-}
-
-/**
- * @param {string} baseBranch
- * @param {string} [cwd]
- */
-async function rebaseOnRemote (baseBranch, cwd) {
-  // `--fork-point` mantém o comportamento do `pull --rebase`
-  const rebase = await run(['git', 'rebase', '--fork-point', `origin/${baseBranch}`], { cwd })
-  if (rebase.success) return
-
-  await run(['git', 'rebase', '--abort'], { cwd })
-  throw baseUpdateError(baseBranch, rebase.stderr)
-}
-
-/**
- * @param {string} baseBranch
- * @param {string} stderr
- */
-function baseUpdateError (baseBranch, stderr) {
-  return new UserError(`Não foi possível atualizar ${baseBranch}: ${stderr || 'conflito no rebase'}. Resolva antes de rodar repo clean.`)
 }
 
 /**
@@ -175,9 +133,8 @@ async function rebaseAndPush (items, baseBranch) {
       continue
     }
 
-    const rebase = await run(['git', 'rebase', baseBranch])
+    const rebase = await applyOrAbort(['rebase', baseBranch])
     if (!rebase.success) {
-      await run(['git', 'rebase', '--abort'])
       warn(`PULADA ${item.name}: conflito no rebase sobre ${baseBranch} — rebase abortado, branch mantida como estava`)
       skipped.push(item.name)
       continue
@@ -234,12 +191,12 @@ async function deleteLocalBranches (branches) {
   }
 }
 
-/** @param {{ baseBranch: string, isProtected: IsProtected, me: string }} params */
-async function deleteMergedRemoteBranches ({ baseBranch, isProtected, me }) {
+/** @param {{ baseBranch: string, isProtected: IsProtected, isMine: (author: string) => boolean }} params */
+async function deleteMergedRemoteBranches ({ baseBranch, isProtected, isMine }) {
   const mergeStateOf = await mergeStateAgainst(`origin/${baseBranch}`)
   const authors = [...await listRemoteBranches('authoremail:trim')].filter(([branch]) => !isProtected(branch))
   const entries = await mapWithConcurrency(authors, GIT_CONCURRENCY, async ([branch, author]) =>
-    ({ branch, author, mine: Boolean(me) && author === me, state: (await mergeStateOf(`origin/${branch}`)).state }))
+    ({ branch, author, mine: isMine(author), state: (await mergeStateOf(`origin/${branch}`)).state }))
 
   const merged = entries
     .filter(({ state }) => state === 'merged')

@@ -2,8 +2,11 @@
 
 import inquirer from 'inquirer'
 import { $, run } from '../../core/exec.js'
-import { deleteRemoteBranches, isSharedBranch, listRemoteBranches, refExists, resolveDefaultBranch } from '../../core/git.js'
+import { deleteRemoteBranches, isSharedBranch, listRemoteBranches, resolveDefaultBranch, resolveRef } from '../../core/git.js'
+import { listPullRequests } from '../../core/github.js'
 import { info, warn } from '../../core/log.js'
+import { latestByBranch } from '../../core/pulls.js'
+import { withProgress } from '../../utils/progress.js'
 
 /**
  * @param {Object} param
@@ -16,7 +19,7 @@ export function install ({ program }) {
     .action(action)
 }
 
-async function action () {
+export async function action () {
   await $(['git', 'fetch', '--all', '--prune'], { stdio: 'inherit' })
 
   const defaultBranch = await resolveDefaultBranch()
@@ -31,8 +34,14 @@ async function action () {
   info(`Checking ${remoteShas.size} remote branches for merged PRs...`)
 
   // shortcut: só os 1000 PRs mais recentes; branch cujo PR é mais antigo fica de fora (não é apagada)
-  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', '1000', '--json', 'headRefName,headRefOid,state,url,isCrossRepository'], { json: true })
-  const mergedBranches = findMergedBranches(remoteShas, pulls)
+  const pulls = await withProgress('Fetching pull requests...', () => listPullRequests(1000))
+  // um fork pode ter uma branch de mesmo nome
+  const latest = latestByBranch(pulls.filter((pull) => !pull.fromFork))
+  // só o nome não basta: uma branch reusada (`develop -> master`) tem PR mergeado e segue recebendo commits
+  const mergedBranches = [...remoteShas].flatMap(([branch, sha]) => {
+    const pull = latest.get(branch)
+    return pull?.state === 'merged' && pull.headSha === sha ? [{ branch, sha, url: pull.url }] : []
+  })
 
   if (mergedBranches.length === 0) {
     info('No branches with merged PRs found.')
@@ -43,9 +52,7 @@ async function action () {
     info(`Found merged PR for branch ${branch}: ${url}`)
   }
 
-  for (const { branch, sha } of mergedBranches) {
-    if (await refExists(`refs/heads/${branch}`)) await deleteLocalBranch(branch, sha)
-  }
+  for (const { branch, sha } of mergedBranches) await deleteLocalBranch(branch, sha)
 
   const { selected } = await inquirer.prompt([{
     type: 'checkbox',
@@ -71,8 +78,11 @@ async function action () {
  * @param {string} remoteSha
  */
 async function deleteLocalBranch (branch, remoteSha) {
+  const localSha = await resolveRef(`refs/heads/${branch}`)
+  if (!localSha) return
+
   // a branch local pode ter commits feitos depois do merge que ainda não foram para o remote
-  if (await $(['git', 'rev-parse', `refs/heads/${branch}`], { log: 'none' }) !== remoteSha) {
+  if (localSha !== remoteSha) {
     warn(`Keeping local branch ${branch}: it differs from origin/${branch}`)
     return
   }
@@ -80,17 +90,4 @@ async function deleteLocalBranch (branch, remoteSha) {
   info(`Deleting local branch ${branch}`)
   const { success, stderr } = await run(['git', 'branch', '-D', branch])
   if (!success) warn(`Failed to delete local branch ${branch}: ${stderr}`)
-}
-
-/**
- * Branches cujo PR mais recente está mergeado e que não receberam commit depois dele.
- * Só o nome não basta: uma branch reusada (`develop -> master`) tem PR mergeado e segue viva.
- * @param {Map<string, string>} remoteShas - sha de `origin/<branch>` por branch
- * @param {{ headRefName: string, headRefOid: string, state: string, url: string, isCrossRepository: boolean }[]} pulls - mais recentes primeiro
- */
-export function findMergedBranches (remoteShas, pulls) {
-  return [...remoteShas].flatMap(([branch, sha]) => {
-    const latest = pulls.find((pull) => !pull.isCrossRepository && pull.headRefName === branch)
-    return latest?.state === 'MERGED' && latest.headRefOid === sha ? [{ branch, sha, url: latest.url }] : []
-  })
 }

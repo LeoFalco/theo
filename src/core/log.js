@@ -10,6 +10,7 @@ export const warn = (...args) => {
   console.warn(bgYellowBright(' WARN '), ...args)
 }
 
-export const error = (...args) => {
-  console.error(bgRedBright(' ERRO '), ...args)
+export const error = (message) => {
+  // the next lines start under the first one
+  console.error(bgRedBright(' ERRO '), message.replaceAll('\n', `\n${' '.repeat(' ERRO  '.length)}`))
 }

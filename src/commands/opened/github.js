@@ -3,7 +3,7 @@
 import { QUALITY_TEAM } from '../../core/constants.js'
 import { CHECKS_SELECTION, searchTeamPullRequests, summarizeChecks } from '../../core/github.js'
 import { getOctokit } from '../../core/octokit.js'
-import { ageInDays } from '../../utils/pulls.js'
+import { ageInDays } from '../../core/pulls.js'
 
 const SELECTION = `
   url
@@ -12,7 +12,6 @@ const SELECTION = `
   mergeable
   createdAt
   reviewDecision
-  author { login ... on User { name } }
   labels(first: 100) { nodes { name } }
   reviews(last: 100, states: [APPROVED]) { nodes { author { login } } }
   ${CHECKS_SELECTION}
@@ -30,7 +29,7 @@ export async function fetchOpenedPulls ({ members }) {
     .map((pull) => ({
       url: pull.url,
       title: pull.title,
-      author: { login: pull.author?.login, name: pull.author?.name },
+      author: pull.author,
       ready: !pull.isDraft,
       mergeable: pull.mergeable === 'MERGEABLE',
       ci: summarizeChecks(pull).status,

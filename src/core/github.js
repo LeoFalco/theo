@@ -25,7 +25,7 @@ export async function searchPullRequests (searchQuery, selection) {
 }
 
 /**
- * The pull requests of each member of a team, in the GITHUB_ORG organization.
+ * The pull requests of each member of a team, in the GITHUB_ORG organization, with their `author`.
  * @param {Object} params
  * @param {string[]} params.members
  * @param {string} params.qualifiers - search qualifiers, e.g. `is:open sort:created-desc`
@@ -37,7 +37,7 @@ export async function searchTeamPullRequests ({ members, qualifiers, selection }
   const results = await Promise.all(members.map(async (member) => {
     const searchQuery = `is:pr org:${organization} ${qualifiers} author:${member}`
     console.log(`Query [${member}]:`, searchQuery)
-    const pulls = await searchPullRequests(searchQuery, selection)
+    const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
 
     console.log(`${member}: ${pulls.length} pull requests encontrados`)
 
@@ -48,7 +48,8 @@ export async function searchTeamPullRequests ({ members, qualifiers, selection }
 
   console.log(`Total: ${pulls.length} pull requests encontrados para o time.`)
 
-  return pulls
+  // the author of a deleted account is null
+  return pulls.map((pull) => ({ ...pull, author: { login: pull.author?.login, name: pull.author?.name } }))
 }
 
 /** What `summarizeChecks` reads of a pull request. */
@@ -114,7 +115,7 @@ function withoutSupersededRuns (checks) {
 
 /**
  * @param {Record<string, any>} pull - selected with CHECKS_SELECTION
- * @returns {{ status: import('./azure.js').CiStatus, failed: Check[] }}
+ * @returns {{ status: import('./pulls.js').CiStatus, failed: Check[] }}
  */
 export function summarizeChecks (pull) {
   /** @type {Check[]} */
@@ -128,6 +129,25 @@ export function summarizeChecks (pull) {
   if (checks.length === 0) return { status: 'none', failed }
   if (unfinished.length === 0) return { status: 'approved', failed }
   return { status: failed.length > 0 ? 'rejected' : 'running', failed }
+}
+
+/**
+ * The most recent pull requests of the current repository.
+ * @param {number} limit
+ * @returns {Promise<Array<{ branch: string, headSha: string, fromFork: boolean, number: number, state: import('./pulls.js').PullState, url: string }>>}
+ */
+export async function listPullRequests (limit) {
+  /** @type {Array<{ number: number, state: string, isDraft: boolean, headRefName: string, headRefOid: string, url: string, isCrossRepository: boolean }>} */
+  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(limit), '--json', 'number,state,isDraft,headRefName,headRefOid,url,isCrossRepository'], { json: true, log: 'none' })
+
+  return pulls.map((pull) => ({
+    branch: pull.headRefName,
+    headSha: pull.headRefOid,
+    fromFork: pull.isCrossRepository,
+    number: pull.number,
+    state: pull.state === 'MERGED' ? 'merged' : pull.state === 'CLOSED' ? 'closed' : pull.isDraft ? 'draft' : 'open',
+    url: pull.url
+  }))
 }
 
 /**

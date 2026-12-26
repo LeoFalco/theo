@@ -110,7 +110,6 @@ async function viewGithubPullRequest (target, options) {
 }
 
 /**
- * Active ones first, then the most recent.
  * @param {RemoteInfo} remoteInfo
  * @param {string} branch
  * @param {string} status

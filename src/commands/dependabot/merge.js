@@ -5,6 +5,7 @@ import { CHECKS_SELECTION, searchPullRequests, summarizeChecks } from '../../cor
 import { getOctokit } from '../../core/octokit.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { info } from '../../core/log.js'
+import { withProgress } from '../../utils/progress.js'
 import { assessRisk } from './risk.js'
 
 const { green, yellow, red, gray, bold } = chalk
@@ -39,7 +40,7 @@ async function approvePr (owner, repoName, prNumber, sha) {
 }
 
 // O sha é o head cujo CI foi lido: se o Dependabot fez rebase depois, o GitHub responde 409.
-export async function mergePr (owner, repoName, prNumber, sha) {
+async function mergePr (owner, repoName, prNumber, sha) {
   await getOctokit().rest.pulls.merge({
     owner,
     repo: repoName,
@@ -50,9 +51,7 @@ export async function mergePr (owner, repoName, prNumber, sha) {
 }
 
 async function scanPrs (searchQuery, { skipForks }) {
-  const spinner = ora({ text: 'Searching Dependabot PRs...' }).start()
-  const pulls = await searchPullRequests(searchQuery, SELECTION)
-  spinner.stop()
+  const pulls = await withProgress('Searching Dependabot PRs...', () => searchPullRequests(searchQuery, SELECTION))
 
   const prsByRepo = Map.groupBy(
     pulls.filter(pr => !(skipForks && pr.repository.isFork)),

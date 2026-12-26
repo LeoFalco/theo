@@ -39,12 +39,7 @@ const TEAMS = {
   'FSM Sustentação': FSM_MAINTENANCE_TEAM_MEMBERS
 }
 
-const ALL_MEMBERS = [
-  ...GRID_PROJECT_TEAM_MEMBERS,
-  ...FSM_PROJECT_TEAM_MEMBERS,
-  ...FSM_MAINTENANCE_TEAM_MEMBERS,
-  ...QUALITY_TEAM
-]
+const ALL_MEMBERS = [...TEAMS.TODOS, ...QUALITY_TEAM]
 
 const duplicateMembers = ALL_MEMBERS.filter((item, index) => ALL_MEMBERS.indexOf(item) !== index)
 

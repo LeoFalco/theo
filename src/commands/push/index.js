@@ -1,4 +1,4 @@
-import { assertCleanWorkingTree, currentBranch, forcePush, refuseSharedBranch } from '../../core/git.js'
+import { assertCleanWorkingTree, currentBranch, forcePush, refuseSharedBranch, resolveDefaultBranch } from '../../core/git.js'
 import { info } from '../../core/log.js'
 
 export function install ({ program }) {
@@ -12,7 +12,7 @@ export async function action () {
   await assertCleanWorkingTree()
 
   const branch = await currentBranch()
-  await refuseSharedBranch(branch, 'force-push')
+  refuseSharedBranch(branch, await resolveDefaultBranch(), 'force-push')
 
   await forcePush(branch)
   info(`pushed branch ${branch}`)

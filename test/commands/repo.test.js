@@ -111,6 +111,19 @@ test('repo clean pushes an old branch whose reflog has expired', async () => {
   assert.equal(repo.remoteGit('rev-parse', 'feat'), repo.git('rev-parse', 'feat'))
 })
 
+test('repo clean does not take the state of a branch from a tag of the same name', async () => {
+  repo.git('checkout', '-b', 'tagged')
+  repo.commit('merged.txt')
+  repo.git('checkout', 'main')
+  repo.git('merge', '--no-ff', '-m', 'merge', 'tagged')
+  repo.git('push', 'origin', 'main')
+  repo.git('tag', 'feat', 'tagged')
+
+  await clean({ yes: true })
+
+  assert.equal(repo.git('log', '-1', '--format=%s', 'refs/heads/feat'), 'b.txt')
+})
+
 test('repo clean rebases, deletes what was merged and keeps the rest', async () => {
   const { git, commit, remoteGit } = repo
   const branchFrom = (/** @type {string} */ name, /** @type {string} */ file, content = file) => {
