@@ -4,11 +4,11 @@ import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
 import { warn } from '../../core/log.js'
 import { listPullRequests, pullRequestUrl, pullRequestsUrl, resolveCiStatus, resolveMergeState, shortRefName, summarizeVotes, withLabels, withPolicyEvaluations } from '../../core/azure.js'
+import { ageInDays, pullLink } from '../../core/pulls.js'
 import { requireRemoteInfo } from '../../core/remote.js'
 import { hyperlink } from '../../utils/hyperlink.js'
 import { withProgress } from '../../utils/progress.js'
-import { ageInDays, pullLink, truncate } from '../../utils/pulls.js'
-import { table } from '../../utils/table.js'
+import { table, truncate } from '../../utils/table.js'
 
 const { dim, green, red, yellow } = chalk
 

@@ -1,5 +1,5 @@
 import { $ } from '../../core/exec.js'
-import { refuseSharedBranch } from '../../core/git.js'
+import { refuseSharedBranch, resolveDefaultBranch } from '../../core/git.js'
 import { info } from '../../core/log.js'
 
 const PREVIEW_BRANCH = 'preview'
@@ -14,7 +14,7 @@ export function install ({ program }) {
 
 export async function action (branch = PREVIEW_BRANCH) {
   // preview is a shared branch too, but overwriting it is what this command is for
-  if (branch !== PREVIEW_BRANCH) await refuseSharedBranch(branch, 'force-push to')
+  if (branch !== PREVIEW_BRANCH) refuseSharedBranch(branch, await resolveDefaultBranch(), 'force-push to')
 
   await $(['git', 'push', 'origin', `HEAD:refs/heads/${branch}`, '-f', '--no-verify'])
   info(`branch "${branch}" pushed`)

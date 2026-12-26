@@ -4,6 +4,15 @@ import chalk from 'chalk'
 import chalkTable from 'chalk-table'
 
 /**
+ * @param {string} text
+ * @param {number} limit
+ * @returns {string}
+ */
+export function truncate (text, limit) {
+  return text.length <= limit ? text : `${text.slice(0, limit - 3)}...`
+}
+
+/**
  * @template Row
  * @param {Array<[header: string, cell: (row: Row) => string | number]>} columns
  * @param {Row[]} rows

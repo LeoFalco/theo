@@ -1,7 +1,8 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, beforeEach, test } from 'bun:test'
+import { join } from 'node:path'
+import { afterEach, beforeEach, spyOn, test } from 'bun:test'
 import { action as amend } from '../../src/commands/amend/index.js'
 import { action as del } from '../../src/commands/delete/index.js'
 import { action as homolog } from '../../src/commands/homolog/index.js'
@@ -67,6 +68,65 @@ test('rebase --push updates the base and puts the branch on top of it', async ()
   assert.equal(repo.git('rev-parse', 'feat~1'), repo.remoteGit('rev-parse', 'main'))
   assert.equal(repo.git('rev-parse', 'main'), repo.remoteGit('rev-parse', 'main'))
   assert.equal(repo.remoteGit('rev-parse', 'feat'), repo.git('rev-parse', 'feat'))
+})
+
+test('rebase updates a base checked out in another worktree', async () => {
+  repo.git('worktree', 'add', join(repo.root, 'wt'), 'main')
+  repo.commit('a.txt')
+  advanceMain()
+
+  await rebase({})
+
+  assert.equal(repo.git('rev-parse', 'main'), repo.remoteGit('rev-parse', 'main'))
+  assert.equal(repo.git('rev-parse', 'feat~1'), repo.git('rev-parse', 'main'))
+})
+
+test('rebase keeps an unpushed merge of the base when origin has nothing new', async () => {
+  repo.commit('a.txt')
+  repo.git('checkout', 'main')
+  repo.git('merge', '--no-ff', '-m', 'merge', 'feat')
+  const main = repo.git('rev-parse', 'main')
+
+  await rebase({})
+
+  assert.equal(repo.git('rev-parse', 'main'), main)
+})
+
+test('rebase tells where the base was when origin rewrote it', async () => {
+  repo.git('checkout', 'main')
+  repo.commit('mine.txt')
+  repo.git('push', 'origin', 'main')
+  const main = repo.git('rev-parse', 'main')
+  const colleague = repo.clone()
+  colleague('reset', '--hard', 'HEAD~1')
+  colleague('commit', '--allow-empty', '-m', 'rewritten')
+  colleague('push', '--force', 'origin', 'main')
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await rebase({})
+    assert.match(warn.mock.calls.flat().join(' '), new RegExp(main))
+  } finally {
+    warn.mockRestore()
+  }
+  assert.equal(repo.git('rev-parse', 'main'), repo.remoteGit('rev-parse', 'main'))
+})
+
+test('a base that conflicts with origin is left as it was, on the same branch', async () => {
+  repo.commit('a.txt')
+  repo.git('checkout', 'main')
+  repo.commit('shared.txt', 'theirs')
+  repo.git('push', 'origin', 'main')
+  repo.git('reset', '--hard', 'HEAD~1')
+  repo.git('update-ref', '-d', 'refs/remotes/origin/main')
+  repo.git('reflog', 'expire', '--expire=now', '--all')
+  repo.commit('shared.txt', 'ours')
+  const main = repo.git('rev-parse', 'main')
+  repo.git('checkout', 'feat')
+
+  await assert.rejects(rebase({}), /atualizar main/)
+
+  assert.equal(repo.git('rev-parse', 'main'), main)
+  assert.equal(repo.git('status', '--porcelain', '--branch'), '## feat')
 })
 
 test('rebase --push leaves the branch of someone else on the machine, unless forced', async () => {

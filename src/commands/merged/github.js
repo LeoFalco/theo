@@ -4,8 +4,8 @@ import { parseISO } from 'date-fns/parseISO'
 import { requireGithubOrg } from '../../core/env.js'
 import { searchTeamPullRequests } from '../../core/github.js'
 import { getOctokit } from '../../core/octokit.js'
-import { addDays, saoPauloDateTime } from '../../utils/date.js'
 import chalk from 'chalk'
+import { addDays, saoPauloDateTime } from './date.js'
 
 /**
  * @param {{ members: string[], from: string, to: string }} params
@@ -16,13 +16,13 @@ export async function fetchMergedPulls ({ members, from, to }) {
   const pulls = await searchTeamPullRequests({
     members,
     qualifiers: `is:merged merged:${from}..${addDays(to, 1)} sort:merged-desc`,
-    selection: 'url title mergedAt baseRefName repository { name } author { login ... on User { name } }'
+    selection: 'url title mergedAt baseRefName repository { name }'
   })
 
   return pulls.map((pull) => ({
     url: pull.url,
     title: pull.title,
-    author: { login: pull.author?.login, name: pull.author?.name },
+    author: pull.author,
     mergedAt: saoPauloDateTime(parseISO(pull.mergedAt)),
     repository: pull.repository.name,
     baseRefName: pull.baseRefName
@@ -38,7 +38,6 @@ export async function watchPublish (pulls) {
   console.log('')
 
   const owner = requireGithubOrg()
-  // one line per repository, for its first merge of the range
   const watched = [...new Map(pulls.toReversed().map((pull) => [pull.repository, pull])).values()]
     .sort((a, b) => a.repository.localeCompare(b.repository))
     .map((pull) => ({ ...pull, isPublishing: true, status: undefined, conclusion: undefined, jobUrl: undefined }))

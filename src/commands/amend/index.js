@@ -1,6 +1,6 @@
 import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
-import { currentBranch, forcePush, refuseSharedBranch } from '../../core/git.js'
+import { currentBranch, forcePush, refuseSharedBranch, resolveDefaultBranch } from '../../core/git.js'
 
 export function install ({ program }) {
   program
@@ -11,7 +11,8 @@ export function install ({ program }) {
 
 export async function action () {
   const branch = await currentBranch()
-  const defaultBranch = await refuseSharedBranch(branch, 'amend and force-push')
+  const defaultBranch = await resolveDefaultBranch()
+  refuseSharedBranch(branch, defaultBranch, 'amend and force-push')
 
   // on a branch fresh from the default one, HEAD is someone else's commit
   const ownCommits = await $(['git', 'rev-list', '--count', `origin/${defaultBranch}..HEAD`])

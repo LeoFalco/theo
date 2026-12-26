@@ -36,7 +36,6 @@ function isManifestFile (filename) {
 }
 
 function parseVersionBumpFromText (text) {
-  // Match semver (1.2.3), two-part (1.2), or single-digit (4) versions
   const match = text.match(/from\s+v?(\d+)(?:\.(\d+))?(?:\.(\d+))?\s+to\s+v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i)
   if (!match) return 'unknown'
 
@@ -59,7 +58,6 @@ function parseVersionBumpFromMetadata (text) {
   return 'unknown'
 }
 
-// Ano de quatro dígitos nos dois lados do "from X to Y".
 function isCalVerBump (text) {
   const match = text.match(/from\s+v?(\d{4})\.\d+(?:\.\d+)?\s+to\s+v?(\d{4})\.\d+/i)
   if (!match) return false
@@ -94,7 +92,7 @@ function isDevelopmentDep (commitMessage) {
  * @param {string[]} pull.labels
  * @param {string[]} pull.files
  * @param {string} pull.commitMessage - of the first commit, where Dependabot writes its metadata
- * @param {import('../../core/azure.js').CiStatus} pull.ci
+ * @param {import('../../core/pulls.js').CiStatus} pull.ci
  * @returns {{ risk: 'low' | 'medium' | 'high', reason: string }}
  */
 export function assessRisk ({ title, labels, files, commitMessage, ci }) {

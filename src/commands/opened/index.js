@@ -1,10 +1,10 @@
 // @ts-check
 
 import chalk from 'chalk'
+import { authorLabel } from '../../core/pulls.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { promptTeam } from '../../core/teams.js'
-import { authorLabel, truncate } from '../../utils/pulls.js'
-import { table } from '../../utils/table.js'
+import { table, truncate } from '../../utils/table.js'
 import * as azure from './azure.js'
 import * as github from './github.js'
 
@@ -13,10 +13,10 @@ import * as github from './github.js'
  * @typedef {Object} OpenedPull
  * @property {string} url
  * @property {string} title
- * @property {{ login?: string, name?: string }} author
+ * @property {import('../../core/pulls.js').Author} author
  * @property {boolean} ready
  * @property {boolean} mergeable
- * @property {import('../../core/azure.js').CiStatus} ci
+ * @property {import('../../core/pulls.js').CiStatus} ci
  * @property {boolean} approved
  * @property {boolean} notRejected
  * @property {boolean} [quality] - GitHub only

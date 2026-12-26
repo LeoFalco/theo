@@ -2,6 +2,9 @@
 
 import { UserError } from './errors.js'
 import { $, run } from './exec.js'
+import { warn } from './log.js'
+
+/** @typedef {import('./worktrees.js').WorkTree} WorkTree */
 
 /** @type {{ log: 'none' }} */
 const QUIET = { log: 'none' }
@@ -37,15 +40,13 @@ export function isSharedBranch (branch, defaultBranch) {
 /**
  * The guard of every command that rewrites, force-pushes or deletes a single branch.
  * @param {string} branch
+ * @param {string} defaultBranch - from resolveDefaultBranch
  * @param {string} operation - what is being refused, e.g. `force-push`
- * @returns {Promise<string>} the default branch
  */
-export async function refuseSharedBranch (branch, operation) {
-  const defaultBranch = await resolveDefaultBranch()
+export function refuseSharedBranch (branch, defaultBranch, operation) {
   if (isSharedBranch(branch, defaultBranch)) {
     throw new UserError(`Refusing to ${operation} the shared branch ${branch}`)
   }
-  return defaultBranch
 }
 
 /** @returns {Promise<string>} the checked out branch */
@@ -60,14 +61,22 @@ export function headCommit () {
   return $(['git', 'rev-parse', 'HEAD'], QUIET)
 }
 
-/** @param {string} ref - e.g. `refs/heads/main`, `refs/remotes/origin/main` */
-export async function refExists (ref) {
-  return (await run(['git', 'rev-parse', '--verify', '--quiet', ref], QUIET)).success
+/**
+ * @param {string} ref - e.g. `refs/heads/main`, `refs/remotes/origin/main`
+ * @returns {Promise<string>} its sha, empty when the ref does not exist
+ */
+export async function resolveRef (ref) {
+  return (await run(['git', 'rev-parse', '--verify', '--quiet', ref], QUIET)).stdout
 }
 
-/** @returns {Promise<string>} `user.email`, empty when unset */
-export async function userEmail () {
-  return (await run(['git', 'config', 'user.email'], QUIET)).stdout
+/**
+ * Whether an author e-mail is the `user.email` of this machine. Without one nothing is: a branch of
+ * unknown owner is never pushed.
+ * @returns {Promise<(email: string) => boolean>}
+ */
+export async function ownAuthorFilter () {
+  const me = (await run(['git', 'config', 'user.email'], QUIET)).stdout
+  return (email) => me !== '' && email === me
 }
 
 export async function assertCleanWorkingTree () {
@@ -86,6 +95,69 @@ export function fastForward (branch) {
 }
 
 /**
+ * Runs a git operation that stops half way on a conflict, undoing it when it fails.
+ * @param {string[]} command - e.g. `['rebase', 'main']`
+ * @param {{ cwd?: string }} [options]
+ */
+export async function applyOrAbort ([operation, ...args], options) {
+  const result = await run(['git', operation, ...args], options)
+  if (!result.success) await run(['git', operation, '--abort'], options)
+  return result
+}
+
+/**
+ * Deixa a base igual ao que foi buscado do origin, esteja ela solta ou em uso em alguma worktree.
+ * Commits locais da base são rebaseados, nunca viram merge commit.
+ * @param {{ baseBranch: string, workTrees: WorkTree[], initialBranch: string }} params
+ */
+export async function updateBaseBranch ({ baseBranch, workTrees, initialBranch }) {
+  const workTree = workTrees.find(({ branch }) => branch === baseBranch)
+  if (workTree) {
+    // with --separate-git-dir git lists the git dir as the path of the main worktree
+    await rebaseOnRemote(baseBranch, baseBranch === initialBranch ? undefined : workTree.path)
+    return
+  }
+
+  if ((await fastForward(baseBranch)).success) return
+
+  const checkout = await run(['git', 'checkout', baseBranch])
+  if (!checkout.success) throw baseUpdateError(baseBranch, checkout.stderr)
+  try {
+    await rebaseOnRemote(baseBranch)
+  } finally {
+    await run(['git', 'checkout', initialBranch])
+  }
+}
+
+/**
+ * @param {string} baseBranch
+ * @param {string} [cwd]
+ */
+async function rebaseOnRemote (baseBranch, cwd) {
+  const local = `refs/heads/${baseBranch}`
+  const remote = `refs/remotes/origin/${baseBranch}`
+  // sem novidade no origin não há o que rebasear, e um merge local ainda não enviado seria desfeito
+  if ((await run(['git', 'merge-base', '--is-ancestor', remote, local], QUIET)).success) return
+
+  const before = await resolveRef(local)
+  // `--fork-point` mantém o comportamento do `pull --rebase`
+  const rebase = await applyOrAbort(['rebase', '--fork-point', `origin/${baseBranch}`], { cwd })
+  if (!rebase.success) throw baseUpdateError(baseBranch, rebase.stderr)
+
+  // o fork-point descarta os commits que já estiveram no origin e foram removidos de lá
+  const dropped = (await run(['git', 'cherry', local, before], QUIET)).stdout.includes('+ ')
+  if (dropped) warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
+}
+
+/**
+ * @param {string} baseBranch
+ * @param {string} stderr
+ */
+function baseUpdateError (baseBranch, stderr) {
+  return new UserError(`Não foi possível atualizar ${baseBranch}: ${stderr || 'conflito no rebase'}. Resolva e rode o comando de novo.`)
+}
+
+/**
  * Any fetch, even one of the editor, refreshes the lease: --force-if-includes still notices the
  * commits of others that were fetched but never integrated.
  * @param {string} branch
@@ -95,15 +167,24 @@ export function forcePush (branch) {
 }
 
 /**
- * @param {string} field - e.g. `objectname`, `authoremail:trim`
- * @returns {Promise<Map<string, string>>}
+ * @param {string} pattern - e.g. `refs/heads`
+ * @param {string[]} fields - of `git for-each-ref`, e.g. `objectname`, `authoremail:trim`
+ * @returns {Promise<string[][]>} the values of the fields, one row per ref
+ */
+export async function listRefs (pattern, fields) {
+  // %1f, unlike a tab, survives the trim of the output when the last fields are empty and cannot show up in a subject
+  const format = fields.map((field) => `%(${field})`).join('%1f')
+  const output = await $(['git', 'for-each-ref', `--format=${format}`, pattern], QUIET)
+  return output.split('\n').filter(Boolean).map((/** @type {string} */ line) => line.split('\x1f'))
+}
+
+/**
+ * @param {string} field - of `git for-each-ref`
+ * @returns {Promise<Map<string, string>>} the field of each branch of origin
  */
 export async function listRemoteBranches (field = 'objectname') {
-  const output = await $(['git', 'for-each-ref', `--format=%(refname:lstrip=3)%09%(${field})`, 'refs/remotes/origin'], QUIET)
-  return new Map(output.split('\n')
-    .filter(Boolean)
-    .map((/** @type {string} */ line) => /** @type {[string, string]} */ (line.split('\t')))
-    .filter((/** @type {[string, string]} */ [branch]) => branch !== 'HEAD'))
+  const rows = await listRefs('refs/remotes/origin', ['refname:lstrip=3', field])
+  return new Map(rows.filter(([branch]) => branch !== 'HEAD').map(([branch, value]) => [branch, value]))
 }
 
 /**

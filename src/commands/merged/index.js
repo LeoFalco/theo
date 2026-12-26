@@ -1,11 +1,11 @@
 // @ts-check
 
+import { authorLabel } from '../../core/pulls.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { promptTeam } from '../../core/teams.js'
-import { promptDate } from '../../utils/prompt.js'
-import { authorLabel, truncate } from '../../utils/pulls.js'
-import { table } from '../../utils/table.js'
+import { table, truncate } from '../../utils/table.js'
 import * as azure from './azure.js'
+import { promptDate } from './date.js'
 import * as github from './github.js'
 
 /**
@@ -13,7 +13,7 @@ import * as github from './github.js'
  * @typedef {Object} MergedPull
  * @property {string} url
  * @property {string} title
- * @property {{ login?: string, name?: string }} author
+ * @property {import('../../core/pulls.js').Author} author
  * @property {string} mergedAt - 'yyyy-MM-dd HH:mm' in America/Sao_Paulo
  */
 

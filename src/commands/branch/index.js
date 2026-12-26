@@ -2,12 +2,13 @@
 
 import os from 'node:os'
 import chalk from 'chalk'
-import { $ } from '../../core/exec.js'
-import { warn } from '../../core/log.js'
-import { getRemoteInfo } from '../../core/remote.js'
 import { listPullRequests, pullRequestUrl, shortRefName } from '../../core/azure.js'
-import { pullLink, truncate } from '../../utils/pulls.js'
-import { table } from '../../utils/table.js'
+import { listRefs } from '../../core/git.js'
+import * as github from '../../core/github.js'
+import { warn } from '../../core/log.js'
+import { latestByBranch, pullLink } from '../../core/pulls.js'
+import { getRemoteInfo } from '../../core/remote.js'
+import { table, truncate } from '../../utils/table.js'
 
 const { bold, cyan, dim, green, magenta, red, yellow } = chalk
 
@@ -15,12 +16,9 @@ const SUBJECT_LIMIT = 50
 // shortcut: only the most recent pull requests are matched, raise it if old branches show no PR
 const PULL_LIMIT = 500
 
-// %1f (unit separator) cannot show up in a subject or name, unlike a tab
-const FORMAT = ['%(HEAD)', '%(refname:short)', '%(subject)', '%(authorname)', '%(committerdate:unix)', '%(upstream:short)', '%(upstream:track,nobracket)', '%(worktreepath)'].join('%1f')
-
 /**
  * @typedef {{ current: boolean, name: string, subject: string, author: string, date: number, upstream: string, ahead: number, behind: number, gone: boolean, worktree: string }} Branch
- * @typedef {{ number: number, state: 'open' | 'draft' | 'merged' | 'closed', url: string }} BranchPull
+ * @typedef {{ number: number, state: import('../../core/pulls.js').PullState, url: string }} BranchPull
  */
 
 /**
@@ -36,10 +34,13 @@ export function install ({ program }) {
 }
 
 /** @param {{ json?: boolean }} options */
-async function action (options) {
-  const output = await $(['git', 'for-each-ref', '--sort=-committerdate', `--format=${FORMAT}`, 'refs/heads'], { log: 'none' })
+export async function action (options) {
+  const branches = await listBranches()
   const pulls = await fetchPulls()
-  const rows = parseBranches(output).map(branch => ({ ...branch, pull: pulls.get(branch.name) || null }))
+  const rows = branches.map((branch) => {
+    const pull = pulls.get(branch.name)
+    return { ...branch, pull: pull ? { number: pull.number, state: pull.state, url: pull.url } : null }
+  })
 
   if (options.json) {
     console.log(JSON.stringify(rows, null, 2))
@@ -62,33 +63,29 @@ async function action (options) {
   console.log(dim(`${rows.length} branch(es)`))
 }
 
-/**
- * @param {string} output - from `git for-each-ref` with FORMAT
- * @returns {Branch[]}
- */
-export function parseBranches (output) {
-  return output.split('\n').filter(Boolean).map(line => {
-    const [head, name, subject, author, date, upstream, track, worktree] = line.split('\x1f')
-    return {
-      current: head === '*',
-      name,
-      subject,
-      author,
-      date: Number(date) * 1000,
-      upstream,
-      ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0),
-      behind: Number(track.match(/behind (\d+)/)?.[1] || 0),
-      gone: track === 'gone',
-      worktree
-    }
-  })
+/** @returns {Promise<Branch[]>} the last committed first */
+async function listBranches () {
+  const rows = await listRefs('refs/heads', ['HEAD', 'refname:lstrip=2', 'subject', 'authorname', 'committerdate:unix', 'upstream:short', 'upstream:track,nobracket', 'worktreepath'])
+
+  return rows.map(([head, name, subject, author, date, upstream, track, worktree]) => ({
+    current: head === '*',
+    name,
+    subject,
+    author,
+    date: Number(date) * 1000,
+    upstream,
+    ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0),
+    behind: Number(track.match(/behind (\d+)/)?.[1] || 0),
+    gone: track === 'gone',
+    worktree
+  })).sort((a, b) => b.date - a.date)
 }
 
 /**
  * @param {number} date - epoch ms
  * @param {number} now - epoch ms
  */
-export function formatAge (date, now) {
+function formatAge (date, now) {
   const minutes = Math.max(0, Math.floor((now - date) / 60000))
   if (minutes < 60) return `${minutes}m`
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
@@ -128,25 +125,11 @@ async function fetchPulls () {
   if (!remoteInfo) return new Map()
 
   try {
-    const pulls = remoteInfo.provider === 'github' ? await fetchGithubPulls() : await fetchAzurePulls(remoteInfo)
-    return pickLatestPulls(pulls)
+    return latestByBranch(remoteInfo.provider === 'github' ? await github.listPullRequests(PULL_LIMIT) : await fetchAzurePulls(remoteInfo))
   } catch (err) {
     warn(`não foi possível buscar os pull requests: ${err instanceof Error ? err.message : err}`)
     return new Map()
   }
-}
-
-/** @returns {Promise<Array<BranchPull & { branch: string }>>} */
-async function fetchGithubPulls () {
-  /** @type {Array<{ number: number, state: string, isDraft: boolean, headRefName: string, url: string }>} */
-  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(PULL_LIMIT), '--json', 'number,state,isDraft,headRefName,url'], { json: true, log: 'none' })
-
-  return pulls.map(pull => ({
-    branch: pull.headRefName,
-    number: pull.number,
-    state: pull.state === 'MERGED' ? 'merged' : pull.state === 'CLOSED' ? 'closed' : pull.isDraft ? 'draft' : 'open',
-    url: pull.url
-  }))
 }
 
 /**
@@ -162,16 +145,4 @@ async function fetchAzurePulls (remoteInfo) {
     state: pull.status === 'completed' ? 'merged' : pull.status === 'abandoned' ? 'closed' : pull.isDraft ? 'draft' : 'open',
     url: pullRequestUrl(remoteInfo, pull.pullRequestId)
   }))
-}
-
-/**
- * @param {Array<BranchPull & { branch: string }>} pulls
- * @returns {Map<string, BranchPull>}
- */
-export function pickLatestPulls (pulls) {
-  const latest = new Map()
-  for (const { branch, ...pull } of pulls) {
-    if (!latest.has(branch) || latest.get(branch).number < pull.number) latest.set(branch, pull)
-  }
-  return latest
 }

@@ -41,3 +41,12 @@ test('azure pull requests of the team come with the Sao Paulo time of the merge'
     mergedAt: '2026-03-10 22:00'
   }])
 })
+
+test('the members of an azure team match by e-mail or name, and a team without members lets everyone in', async () => {
+  const authors = [{ displayName: 'Leo Falco', uniqueName: 'LEO@contoso.com' }, { displayName: 'Maria', uniqueName: 'm@contoso.com' }, { displayName: 'Joao', uniqueName: 'joao@contoso.com' }]
+  spawn = fakeSpawn(() => JSON.stringify(authors.map((createdBy, index) => ({ pullRequestId: index, title: '', closedDate: '2026-03-11T01:00:00Z', createdBy }))))
+  const names = async (/** @type {string[]} */ members) => (await fetchMergedPulls({ remoteInfo, members })).map(({ author }) => author.name)
+
+  assert.deepEqual(await names(['leo@contoso.com', 'maria']), ['Leo Falco', 'Maria'])
+  assert.deepEqual(await names([]), ['Leo Falco', 'Maria', 'Joao'])
+})

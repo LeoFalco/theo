@@ -1,37 +1,79 @@
 // @ts-check
 
-import { test } from 'bun:test'
 import assert from 'node:assert'
-import { formatAge, parseBranches, pickLatestPulls } from '../../src/commands/branch/index.js'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, mock, spyOn, test } from 'bun:test'
+import { action as branch } from '../../src/commands/branch/index.js'
+import { createRepo } from '../helpers/repo.js'
+import { fakeSpawn } from '../helpers/spawn.js'
 
-test('parseBranches lê HEAD, upstream track e worktree', () => {
-  const line = (/** @type {string[]} */ fields) => fields.join('\x1f')
-  const output = [
-    line(['*', 'feat/x', 'feat: x', 'Ana', '1700000000', 'origin/feat/x', 'ahead 2, behind 1', '/repo']),
-    line([' ', 'velha', 'wip', 'Bia', '1600000000', 'origin/velha', 'gone', '']),
-    line([' ', 'local', 'wip', 'Bia', '1600000000', '', '', '/repo-wt'])
-  ].join('\n')
+/** @type {ReturnType<typeof createRepo>} */
+let repo
+/** @type {string[]} */
+let output
 
-  const [current, gone, local] = parseBranches(output)
-  assert.deepStrictEqual(current, { current: true, name: 'feat/x', subject: 'feat: x', author: 'Ana', date: 1700000000000, upstream: 'origin/feat/x', ahead: 2, behind: 1, gone: false, worktree: '/repo' })
-  assert.strictEqual(gone.gone, true)
-  assert.strictEqual(local.upstream, '')
-  assert.strictEqual(local.worktree, '/repo-wt')
+beforeEach(() => {
+  repo = createRepo()
+  output = []
+  spyOn(console, 'log').mockImplementation((...args) => {
+    output.push(args.join(' '))
+  })
+})
+afterEach(() => {
+  mock.restore()
+  repo.cleanup()
 })
 
-test('formatAge usa minutos, horas e dias', () => {
-  const now = 10 * 24 * 3600 * 1000
-  assert.strictEqual(formatAge(now - 5 * 60000, now), '5m')
-  assert.strictEqual(formatAge(now - 3 * 3600000, now), '3h')
-  assert.strictEqual(formatAge(now - 2 * 86400000, now), '2d')
+test('lists the branches with their upstream, worktree and pull request', async () => {
+  const commitAt = (/** @type {string} */ date) => repo.git('-c', `user.name=${date}`, 'commit', '--allow-empty', '-m', `on ${date}`)
+  repo.git('checkout', '-b', 'feat')
+  repo.git('push', '-u', 'origin', 'feat')
+  repo.git('push', 'origin', 'feat:gone')
+  repo.git('branch', '--track', 'gone', 'origin/gone')
+  repo.git('push', 'origin', ':gone')
+  repo.git('worktree', 'add', join(repo.root, 'wt'), '-b', 'local', 'main')
+  commitAt('later')
+  // a tag of the same name must not change the name of the branch
+  repo.git('tag', 'feat', 'main')
+  const pulls = [{ number: 5, state: 'OPEN', isDraft: true, headRefName: 'feat', headRefOid: 'a', url: 'u5', isCrossRepository: true }]
+  fakeSpawn((command) => {
+    if (command[0] === 'gh') return JSON.stringify(pulls)
+    if (command.includes('get-url')) return 'git@github.com:LeoFalco/theo.git'
+  })
+
+  await branch({ json: true })
+
+  const branches = new Map(JSON.parse(output.join('')).map((/** @type {any} */ row) => [row.name, row]))
+  assert.deepEqual([...branches.keys()].sort(), ['feat', 'gone', 'local', 'main'])
+  const { date, worktree, ...feat } = branches.get('feat')
+  assert.ok(date >= branches.get('main').date)
+  assert.deepEqual(feat, { current: true, name: 'feat', subject: 'on later', author: 'later', upstream: 'origin/feat', ahead: 1, behind: 0, gone: false, pull: { number: 5, state: 'draft', url: 'u5' } })
+  assert.equal(resolve(worktree), repo.dir)
+  assert.equal(branches.get('gone').gone, true)
+  assert.equal(branches.get('local').upstream, '')
+  assert.match(branches.get('local').worktree, /wt$/)
+  assert.equal(branches.get('main').pull, null)
 })
 
-test('pickLatestPulls fica com o PR de maior número de cada branch', () => {
-  const pulls = pickLatestPulls([
-    { branch: 'a', number: 1, state: 'merged', url: 'u1' },
-    { branch: 'a', number: 5, state: 'open', url: 'u5' },
-    { branch: 'b', number: 3, state: 'closed', url: 'u3' }
-  ])
-  assert.strictEqual(pulls.get('a')?.number, 5)
-  assert.strictEqual(pulls.get('b')?.state, 'closed')
+test('orders by commit date and shows the age in minutes, hours or days', async () => {
+  const hour = 3_600_000
+  const ages = { minutes: 5 * 60_000 + 5000, hours: 3 * hour + 5000, days: 50 * hour }
+  for (const [name, age] of Object.entries(ages)) {
+    repo.git('checkout', '-b', name)
+    process.env.GIT_COMMITTER_DATE = new Date(Date.now() - age).toISOString()
+    try {
+      Bun.spawnSync(['git', 'commit', '--allow-empty', '-m', name], { env: process.env })
+    } finally {
+      delete process.env.GIT_COMMITTER_DATE
+    }
+  }
+  repo.git('branch', '-D', 'main')
+
+  await branch({})
+
+  const rows = output.join('\n').split('\n')
+  const position = (/** @type {RegExp} */ pattern) => rows.findIndex((row) => pattern.test(row))
+  assert.ok(position(/minutes.*\b5m\b/) > 0)
+  assert.ok(position(/hours.*\b3h\b/) > position(/minutes.*\b5m\b/))
+  assert.ok(position(/days.*\b2d\b/) > position(/hours.*\b3h\b/))
 })

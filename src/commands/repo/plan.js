@@ -24,12 +24,11 @@ const PUSH_MODES = {
 
 /**
  * @param {import('./local-branches.js').LocalBranch} branch
- * @param {string} me - user.email
+ * @param {(author: string) => boolean} isMine
  */
-function resolvePushMode (branch, me) {
+function resolvePushMode (branch, isMine) {
   if (branch.gone) return PUSH_MODES.gone
-  // Sem user.email não dá para saber de quem é a branch: na dúvida, não faz push (como o `theo rebase -p`).
-  if (!me || branch.author !== me) return PUSH_MODES.foreign
+  if (!isMine(branch.author)) return PUSH_MODES.foreign
   return branch.remoteSha ? PUSH_MODES.update : PUSH_MODES.create
 }
 
@@ -38,10 +37,10 @@ function resolvePushMode (branch, me) {
  * @param {Object} params
  * @param {Array<import('./local-branches.js').LocalBranch & { merge: import('./merge-state.js').MergeState }>} params.branches
  * @param {string} params.baseBranch
- * @param {string} params.me - user.email
+ * @param {(author: string) => boolean} params.isMine
  * @returns {Pick<Plan, 'rebase' | 'delete'>}
  */
-export function planBranches ({ branches, baseBranch, me }) {
+export function planBranches ({ branches, baseBranch, isMine }) {
   /** @type {Pick<Plan, 'rebase' | 'delete'>} */
   const plan = { rebase: [], delete: [] }
 
@@ -52,7 +51,7 @@ export function planBranches ({ branches, baseBranch, me }) {
     } else if (merge.state === 'unknown') {
       warn(`${branch.name}: não foi possível comparar com ${baseBranch} — branch mantida como estava`)
     } else if (merge.state === 'unmerged') {
-      plan.rebase.push({ name: branch.name, commits: merge.commits, remoteSha: branch.remoteSha, push: resolvePushMode(branch, me) })
+      plan.rebase.push({ name: branch.name, commits: merge.commits, remoteSha: branch.remoteSha, push: resolvePushMode(branch, isMine) })
     } else if (merge.state === 'no-own-commits' && !branch.gone) {
       // Só o upstream `gone` separa uma branch mergeada por fast-forward de uma recém-criada.
       info(`${branch.name}: nenhum commit fora de ${baseBranch} — branch mantida como estava`)

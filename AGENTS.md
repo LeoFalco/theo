@@ -23,16 +23,17 @@ The CLI itself is run via `theo <command>` after installation, or directly with 
 
 A command lives in the folder of its name: `src/commands/<name>/index.js` registers `theo <name>` and exports `install({ program })`. The loader (`src/commands/index.js`) finds the folders by itself and, when the first argument is one of them, imports only that one. Commands are plain modules, `install` plus an `action` function, no classes.
 
-Code that only one command uses lives in that command's folder (`opened` and `merged` keep one file per forge, `github.js` and `azure.js`, both returning the same pull shape that `index.js` renders). `src/core/` holds what several commands share about git, the forges and processes; `src/utils/` holds the generic helpers (dates, tables, prompts, progress). `core` never imports from `src/commands/`, `utils` imports neither, and no command imports another.
+Code that only one command uses lives in that command's folder (`opened` and `merged` keep one file per forge, `github.js` and `azure.js`, both returning the same pull shape that `index.js` renders). `src/core/` holds what several commands share about git, the forges and processes; `src/utils/` holds the generic helpers (tables, prompts, progress, links, concurrency). `core` never imports from `src/commands/`, `utils` imports neither, and no command imports another.
 
 ### Core Utilities
 
 - **`src/core/exec.js`** — Runs commands through `Bun.spawn` (no shell), always given as a `[file, ...args]` array. `$()` is for a command that has to succeed: it throws on failure and returns the stdout (`json: true` parses it). `run()` never throws and returns `{ success, exitCode, stdout, stderr }`, a missing executable included. `log` is `'spinner'` (default), `'line'` or `'none'`.
-- **`src/core/git.js`** — Git helpers shared by the branch commands. `refuseSharedBranch` is the guard every command that rewrites, force-pushes or deletes a branch must pass (`isSharedBranch` when filtering many). `forcePush` pushes one branch with a lease, `forcePushBranches` and `deleteRemoteBranches` many in one push, reporting the rejected ones, and `fastForward` updates a local branch without a checkout.
+- **`src/core/git.js`** — Git helpers shared by the branch commands. `refuseSharedBranch` is the guard every command that rewrites, force-pushes or deletes a branch must pass (`isSharedBranch` when filtering many). `updateBaseBranch` brings the base up to date wherever it is checked out, `applyOrAbort` undoes a rebase or cherry-pick that conflicts, `ownAuthorFilter` tells the commits of the user apart and `listRefs` reads fields of `git for-each-ref`. `forcePush` pushes one branch with a lease, `forcePushBranches` and `deleteRemoteBranches` many in one push, reporting the rejected ones, and `fastForward` updates a local branch without a checkout.
 - **`src/core/worktrees.js`** — Lists the worktrees and decides which ones may be removed.
 - **`src/core/remote.js`** — Detects the forge (GitHub or Azure DevOps) from the `origin` url.
+- **`src/core/pulls.js`** — What a pull request has in common on both forges: the CI status and author types, the author label, the age, the link and the latest one of each branch.
 - **`src/core/azure.js`** — Every `az` call: runs and decodes the cli, lists, shows and approves pull requests, fetches policy evaluations, and interprets votes, CI and merge state. See the Azure CLI quirks below.
-- **`src/core/github.js`** — GitHub pull request search (GraphQL, with checks, reviews and labels), the interpretation of the checks (`summarizeChecks`), teams and the run of a pushed commit. The CI status has the same values on both forges: `approved`, `rejected`, `running` or `none`.
+- **`src/core/github.js`** — GitHub pull request search (GraphQL, with checks, reviews and labels), the interpretation of the checks (`summarizeChecks`), the pull requests of the current repository, teams and the run of a pushed commit. The CI status has the same values on both forges: `approved`, `rejected`, `running` or `none`.
 - **`src/core/teams.js`** — The team prompt, over the teams of either forge.
 - **`src/core/constants.js`** — Team member lists organized by team (GRID, FSM split into Projetos and Sustentação, plus QUALITY). Adding/removing members here affects all commands that filter by team.
 - **`src/core/env.js`** — `requireGithubOrg()` returns `GITHUB_ORG`, the GitHub organization queried by `repos`, `opened` and `merged`, or fails with an actionable message: it has no default. It loads no file itself: the values come from the `--env-file=~/.theo/.env` that the `theo` alias passes to Bun. See `.env.example`.
@@ -55,7 +56,7 @@ Two behaviours found on Windows, both already handled for every `az` call:
 
 ## Tests
 
-Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`. Do not mock theo's own modules: `mock.module` leaks into the other test files.
+Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`; the ones it returns `undefined` for, such as git, run for real. Do not mock theo's own modules: `mock.module` leaks into the other test files.
 
 ## Code Style
 

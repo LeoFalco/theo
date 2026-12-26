@@ -1,7 +1,8 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
-import { assertCleanWorkingTree, currentBranch, fastForward, forcePush, isSharedBranch, resolveDefaultBranch, userEmail } from '../../core/git.js'
+import { assertCleanWorkingTree, currentBranch, forcePush, isSharedBranch, ownAuthorFilter, refuseSharedBranch, resolveDefaultBranch, updateBaseBranch } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
+import { listWorkTrees } from '../../core/worktrees.js'
 
 export function install ({ program }) {
   program
@@ -20,31 +21,22 @@ export async function action (options) {
   const defaultBranch = await resolveDefaultBranch()
   const baseBranch = options.baseBranch || defaultBranch
 
-  const isShared = isSharedBranch(branch, defaultBranch)
-
-  if (options.push && isShared && branch !== baseBranch) {
-    throw new UserError(`Refusing to rebase and force-push the shared branch ${branch}`)
-  }
+  if (options.push && branch !== baseBranch) refuseSharedBranch(branch, defaultBranch, 'rebase and force-push')
 
   // counted before any fetch: a branch just created from the base has 0 and must never be deleted as "merged"
   const ownCommits = await run(['git', 'rev-list', '--count', 'HEAD', '--not', baseBranch, `origin/${baseBranch}`])
   const hadOwnCommits = ownCommits.success && Number(ownCommits.stdout) > 0
 
-  await $(['git', 'fetch', '--prune'])
+  await $(['git', 'fetch', '--prune', 'origin'])
 
-  if (branch === baseBranch || !(await fastForward(baseBranch)).success) {
-    await $(['git', 'checkout', baseBranch])
-    await $(['git', 'pull', 'origin', baseBranch])
-    await $(['git', 'checkout', branch])
-  }
+  await updateBaseBranch({ baseBranch, workTrees: await listWorkTrees(), initialBranch: branch })
+  if (branch === baseBranch) return
 
   await $(['git', 'rebase', baseBranch])
 
-  if (branch === baseBranch) return
-
   const isMerged = hadOwnCommits && Number(await $(['git', 'rev-list', '--count', `${baseBranch}..HEAD`])) === 0
   if (isMerged) {
-    if (isShared) return
+    if (isSharedBranch(branch, defaultBranch)) return
     info('Current branch is already merged, deleting it')
     await $(['git', 'checkout', baseBranch])
     await $(['git', 'branch', '-D', branch])
@@ -55,10 +47,10 @@ export async function action (options) {
 }
 
 async function push (branch, { force }) {
-  const me = await userEmail()
+  const isMine = await ownAuthorFilter()
   const author = await $(['git', 'log', '-1', '--pretty=format:%ae', branch])
 
-  if (!me || me !== author) {
+  if (!isMine(author)) {
     if (!force) {
       throw new UserError(`You are not the author of the branch ${branch}, skipping push, use --force to override`)
     }

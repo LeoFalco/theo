@@ -1,10 +1,9 @@
 // @ts-check
 
 import { parseISO } from 'date-fns/parseISO'
-import { listPullRequests, pullRequestAuthor, pullRequestUrl } from '../../core/azure.js'
-import { saoPauloDateTime } from '../../utils/date.js'
+import { createdByTeam, listPullRequests, pullRequestAuthor, pullRequestUrl } from '../../core/azure.js'
 import { withProgress } from '../../utils/progress.js'
-import { teamFilter } from '../../utils/pulls.js'
+import { saoPauloDateTime } from './date.js'
 
 const FIELDS = ['pullRequestId', 'title', 'closedDate', 'createdBy']
 
@@ -18,11 +17,11 @@ export async function fetchMergedPulls ({ remoteInfo, members }) {
 
   return pullRequests
     .filter((pullRequest) => pullRequest.closedDate)
+    .filter(createdByTeam(members))
     .map((pullRequest) => ({
       url: pullRequestUrl(remoteInfo, pullRequest.pullRequestId),
       title: pullRequest.title,
       author: pullRequestAuthor(pullRequest.createdBy),
       mergedAt: saoPauloDateTime(parseISO(pullRequest.closedDate))
     }))
-    .filter(teamFilter(members))
 }
