@@ -69,7 +69,7 @@ export function printPlan ({ plan, baseBranch, defaultBranch }) {
   console.log(bold(`Plano de limpeza — base: ${baseBranch}`), dim(`(branch de produção protegida: ${defaultBranch})`))
 
   for (const mode of Object.values(PUSH_MODES)) {
-    const items = plan.rebase.filter((item) => item.push === mode)
+    const items = plan.rebase.filter(item => item.push === mode)
     printGroup(mode.color(mode.title), items.map(({ name, commits }) =>
       `${name} ${dim(`(${commits} commit${commits === 1 ? '' : 's'} fora de ${baseBranch})`)}`))
   }

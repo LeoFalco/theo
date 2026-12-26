@@ -168,7 +168,7 @@ function formatReviewers (reviewers) {
   if (!reviewers?.length) return dim('none')
 
   return reviewers
-    .map(reviewer => {
+    .map((reviewer) => {
       const vote = AZURE_VOTE_LABELS[String(reviewer.vote)] ?? reviewer.vote
       const required = reviewer.isRequired ? ' *' : ''
       return `${reviewer.displayName}${required} (${vote})`

@@ -20,7 +20,7 @@ export function fetchOpenedPulls ({ remoteInfo, members }) {
     // the policy evaluations cost one az call per pull request: only for the team's ones
     const details = await withPolicyEvaluations(remoteInfo, pullRequests)
 
-    return details.map((pullRequest) => toOpenedPull(pullRequest, remoteInfo))
+    return details.map(pullRequest => toOpenedPull(pullRequest, remoteInfo))
   })
 }
 

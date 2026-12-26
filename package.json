@@ -8,14 +8,18 @@
     "theo": "src/index.js"
   },
   "scripts": {
+    "prepare": "bun --bun husky || true",
     "test": "bun test",
-    "lint": "bun --bun eslint . --cache",
-    "lint:fix": "bun --bun eslint . --fix --cache",
+    "lint": "bun --bun eslint . --max-warnings 0",
+    "lint:fix": "bun --bun eslint . --fix --max-warnings 0",
     "updates:check": "bun outdated",
     "updates:install": "bun update --latest",
     "dependencies:check": "bunx --bun depcheck",
     "updates:interactive": "bun update --interactive --latest",
     "audit": "bun audit"
+  },
+  "lint-staged": {
+    "*.js": "bun --bun eslint --fix --max-warnings 0"
   },
   "repository": {
     "type": "git",
@@ -39,7 +43,9 @@
     "@types/bun": "1.4.5",
     "eslint": "10.17.0",
     "eslint-plugin-import-x": "4.20.3",
-    "globals": "17.15.0"
+    "globals": "17.15.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.1"
   },
   "dependencies": {
     "@aws-sdk/client-ec2": "3.1192.0",

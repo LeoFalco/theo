@@ -9,6 +9,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.head_commit.author.email }}
   cancel-in-progress: true
 
+env:
+  HUSKY: 0
+
 jobs:
   build:
     runs-on: ${{ matrix.os }}

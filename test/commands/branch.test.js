@@ -72,7 +72,7 @@ test('orders by commit date and shows the age in minutes, hours or days', async 
   await branch({})
 
   const rows = output.join('\n').split('\n')
-  const position = (/** @type {RegExp} */ pattern) => rows.findIndex((row) => pattern.test(row))
+  const position = (/** @type {RegExp} */ pattern) => rows.findIndex(row => pattern.test(row))
   assert.ok(position(/minutes.*\b5m\b/) > 0)
   assert.ok(position(/hours.*\b3h\b/) > position(/minutes.*\b5m\b/))
   assert.ok(position(/days.*\b2d\b/) > position(/hours.*\b3h\b/))

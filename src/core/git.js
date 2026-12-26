@@ -76,7 +76,7 @@ export async function resolveRef (ref) {
  */
 export async function ownAuthorFilter () {
   const me = (await run(['git', 'config', 'user.email'], QUIET)).stdout
-  return (email) => me !== '' && email === me
+  return email => me !== '' && email === me
 }
 
 export async function assertCleanWorkingTree () {
@@ -173,7 +173,7 @@ export function forcePush (branch) {
  */
 export async function listRefs (pattern, fields) {
   // %1f, unlike a tab, survives the trim of the output when the last fields are empty and cannot show up in a subject
-  const format = fields.map((field) => `%(${field})`).join('%1f')
+  const format = fields.map(field => `%(${field})`).join('%1f')
   const output = await $(['git', 'for-each-ref', `--format=${format}`, pattern], QUIET)
   return output.split('\n').filter(Boolean).map((/** @type {string} */ line) => line.split('\x1f'))
 }
@@ -229,6 +229,6 @@ async function pushBranches (flags, branches) {
 
 /** @param {string} stderr */
 export function summarizeGitError (stderr) {
-  const lines = stderr.split('\n').map((line) => line.trim()).filter(Boolean)
-  return lines.find((line) => line.includes('[remote rejected]')) || lines[0] || 'erro desconhecido'
+  const lines = stderr.split('\n').map(line => line.trim()).filter(Boolean)
+  return lines.find(line => line.includes('[remote rejected]')) || lines[0] || 'erro desconhecido'
 }

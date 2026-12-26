@@ -25,8 +25,8 @@ export async function fetchOpenedPulls ({ members }) {
   const pulls = await searchTeamPullRequests({ members, qualifiers: 'is:open sort:created-desc', selection: SELECTION })
 
   return pulls
-    .filter((pull) => !hasLabel(pull, 'freelance') && !hasLabel(pull, 'wait'))
-    .map((pull) => ({
+    .filter(pull => !hasLabel(pull, 'freelance') && !hasLabel(pull, 'wait'))
+    .map(pull => ({
       url: pull.url,
       title: pull.title,
       author: pull.author,

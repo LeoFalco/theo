@@ -42,8 +42,8 @@ test('deletes only the branches whose latest pull request is merged and that got
     pull(2, 'reused', 'MERGED', { headRefOid: 'older' }),
     pull(1, 'develop')
   ]
-  fakeSpawn((command) => command[0] === 'gh' ? JSON.stringify(pulls) : undefined)
-  spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (async ([{ choices }]) =>
+  fakeSpawn(command => command[0] === 'gh' ? JSON.stringify(pulls) : undefined)
+  spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (([{ choices }]) =>
     ({ selected: choices.map((/** @type {{ value: string }} */ { value }) => value) })))
 
   await prClean()

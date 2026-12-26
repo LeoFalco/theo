@@ -49,7 +49,7 @@ afterEach(() => {
   mock.restore()
 })
 
-const approvals = () => spawn.calls.filter((command) => command.includes('set-vote')).map((command) => command[command.indexOf('--id') + 1])
+const approvals = () => spawn.calls.filter(command => command.includes('set-vote')).map(command => command[command.indexOf('--id') + 1])
 
 test('approve accepts the number with a leading # and a repository name in another case', async () => {
   await approveAction({ id: ' #7 ', branch: undefined })
@@ -81,7 +81,7 @@ test('view --json prints one pull request by number and the list by branch, acti
   await viewAction({ ...options, id: '7', branch: undefined })
   await viewAction({ ...options, id: undefined, branch: 'feat' })
 
-  const [byNumber, byBranch] = output.map((text) => JSON.parse(text))
+  const [byNumber, byBranch] = output.map(text => JSON.parse(text))
   assert.equal(byNumber.title, 'ações')
   assert.deepEqual(byBranch.map((/** @type {any} */ { pullRequestId }) => pullRequestId), [7, 8])
 })

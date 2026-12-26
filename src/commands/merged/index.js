@@ -62,7 +62,7 @@ async function action (options) {
  */
 export function mergedBetween (pulls, from, to) {
   return pulls
-    .filter((pull) => pull.mergedAt.slice(0, 10) >= from && pull.mergedAt.slice(0, 10) <= to)
+    .filter(pull => pull.mergedAt.slice(0, 10) >= from && pull.mergedAt.slice(0, 10) <= to)
     .sort((left, right) => left.mergedAt.localeCompare(right.mergedAt))
 }
 
@@ -71,9 +71,9 @@ function render (pulls) {
   console.log('')
   console.log('PRs publicados')
   console.log(table([
-    ['Link', (pull) => pull.url],
-    ['Author', (pull) => authorLabel(pull.author)],
-    ['Title', (pull) => truncate(pull.title, 83)],
-    ['Merged At', (pull) => pull.mergedAt]
+    ['Link', pull => pull.url],
+    ['Author', pull => authorLabel(pull.author)],
+    ['Title', pull => truncate(pull.title, 83)],
+    ['Merged At', pull => pull.mergedAt]
   ], pulls))
 }

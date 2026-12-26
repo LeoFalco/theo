@@ -10,13 +10,13 @@ import { installCommands } from '../../src/commands/index.js'
 async function installedNames (/** @type {string | undefined} */ requested) {
   const program = new Command()
   await installCommands({ program, requested })
-  return program.commands.map((command) => command.name())
+  return program.commands.map(command => command.name())
 }
 
 test('every folder registers the command of its name, and only it', async () => {
   const folders = readdirSync(join(import.meta.dir, '../../src/commands'), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
 
   for (const folder of folders) assert.deepEqual(await installedNames(folder), [folder])
   assert.deepEqual(await installedNames(undefined), folders.sort())

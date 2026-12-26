@@ -24,7 +24,7 @@ const merged = (/** @type {string} */ mergedAt) => ({ url: mergedAt, title: '', 
 test('mergedBetween keeps the pulls merged on a day of the range, oldest first', () => {
   const pulls = [merged('2026-03-12 09:00'), merged('2026-03-09 23:59'), merged('2026-03-11 23:59'), merged('2026-03-10 00:00')]
 
-  assert.deepEqual(mergedBetween(pulls, '2026-03-10', '2026-03-11').map((pull) => pull.mergedAt), ['2026-03-10 00:00', '2026-03-11 23:59'])
+  assert.deepEqual(mergedBetween(pulls, '2026-03-10', '2026-03-11').map(pull => pull.mergedAt), ['2026-03-10 00:00', '2026-03-11 23:59'])
 })
 
 test('azure pull requests of the team come with the Sao Paulo time of the merge', async () => {

@@ -35,7 +35,7 @@ test('removes clean worktrees and keeps the ones with uncommitted changes, unles
   repo.git('worktree', 'add', join(repo.root, 'clean'), '-b', 'a')
   repo.git('worktree', 'add', join(repo.root, 'dirty'), '-b', 'b')
   await Bun.write(join(repo.root, 'dirty', 'new.txt'), 'x')
-  const branches = () => [...repo.git('worktree', 'list').matchAll(/\[(.+)\]/g)].map((match) => match[1])
+  const branches = () => [...repo.git('worktree', 'list').matchAll(/\[(.+)\]/g)].map(match => match[1])
 
   await clean({ yes: true })
   assert.deepEqual(branches(), ['main', 'b'])

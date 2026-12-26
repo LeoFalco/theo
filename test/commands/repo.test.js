@@ -62,7 +62,7 @@ test('listLocalBranches flags a branch that is behind its own remote, with or wi
   repo.git('branch', '-f', 'feat', 'feat~1')
   repo.git('branch', '--no-track', 'no-upstream', 'feat')
 
-  const branches = new Map((await listLocalBranches()).map((branch) => [branch.name, branch]))
+  const branches = new Map((await listLocalBranches()).map(branch => [branch.name, branch]))
 
   assert.equal(branches.get('feat')?.behind, true)
   assert.equal(branches.get('no-upstream')?.behind, true)
@@ -141,7 +141,7 @@ test('repo clean rebases, deletes what was merged and keeps the rest', async () 
   git('checkout', '-b', 'squashed', 'main')
   commit('s.txt')
   git('checkout', 'main')
-  const before = new Map(['conflicting', 'behind', 'develop'].map((name) => [name, git('rev-parse', name)]))
+  const before = new Map(['conflicting', 'behind', 'develop'].map(name => [name, git('rev-parse', name)]))
   git('merge', '--squash', 'squashed')
   git('commit', '-m', 'squashed (#1)')
   commit('shared.txt', 'ours')

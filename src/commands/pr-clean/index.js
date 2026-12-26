@@ -36,7 +36,7 @@ export async function action () {
   // shortcut: só os 1000 PRs mais recentes; branch cujo PR é mais antigo fica de fora (não é apagada)
   const pulls = await withProgress('Fetching pull requests...', () => listPullRequests(1000))
   // um fork pode ter uma branch de mesmo nome
-  const latest = latestByBranch(pulls.filter((pull) => !pull.fromFork))
+  const latest = latestByBranch(pulls.filter(pull => !pull.fromFork))
   // só o nome não basta: uma branch reusada (`develop -> master`) tem PR mergeado e segue recebendo commits
   const mergedBranches = [...remoteShas].flatMap(([branch, sha]) => {
     const pull = latest.get(branch)

@@ -62,7 +62,7 @@ export async function listAction (options) {
   const truncated = !isActive && pullRequests.length === CLOSED_LIMIT
 
   const filtered = pullRequests
-    .filter((pullRequest) => matchesAuthor(pullRequest, options.author))
+    .filter(pullRequest => matchesAuthor(pullRequest, options.author))
     .sort((left, right) => right.pullRequestId - left.pullRequestId)
 
   if (!filtered.length) {
@@ -74,8 +74,8 @@ export async function listAction (options) {
   if (truncated) warn(`showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
   const progressLabel = (/** @type {number} */ done) => `consultando CI e etiquetas... ${done}/${filtered.length}`
-  const details = await withProgress(progressLabel(0), async (update) =>
-    withLabels(remoteInfo, await withPolicyEvaluations(remoteInfo, filtered, (done) => update(progressLabel(done)))), progress)
+  const details = await withProgress(progressLabel(0), async update =>
+    withLabels(remoteInfo, await withPolicyEvaluations(remoteInfo, filtered, done => update(progressLabel(done)))), progress)
 
   if (options.json) {
     console.log(JSON.stringify(details, null, 2))

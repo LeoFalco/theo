@@ -36,7 +36,7 @@ export async function mergeStateAgainst (base) {
     const cherry = await run(['git', 'cherry', base, branch], QUIET)
     if (!cherry.success) return { state: 'unknown' }
 
-    const commits = cherry.stdout.split('\n').filter((line) => line.startsWith('+')).length
+    const commits = cherry.stdout.split('\n').filter(line => line.startsWith('+')).length
     if (commits === 0 || (commits > 1 && await isSquashed(branch, base))) return { state: 'merged' }
     return { state: 'unmerged', commits }
   }

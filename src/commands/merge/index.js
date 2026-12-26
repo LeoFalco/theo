@@ -92,7 +92,7 @@ export async function action (options) {
  * @returns {Promise<Array<{ databaseId: number }>>}
  */
 async function listUnfinishedRuns (branch) {
-  const runs = await Promise.all(['in_progress', 'queued', 'pending'].map((status) =>
+  const runs = await Promise.all(['in_progress', 'queued', 'pending'].map(status =>
     $(['gh', 'run', 'list', '--branch', branch, '--json', 'databaseId', '--status', status], { json: true, log: 'line' })))
   return runs.flat()
 }

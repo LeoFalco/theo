@@ -46,10 +46,10 @@ export function relativeDay (value, now = new Date()) {
 }
 
 /** @param {string} input */
-const dateValidator = (input) => Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true
+const dateValidator = input => Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true
 
 /** @param {string} input */
-const dateFilter = (input) => new Date(input).toISOString().slice(0, 10)
+const dateFilter = input => new Date(input).toISOString().slice(0, 10)
 
 /**
  * @param {string} label

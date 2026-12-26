@@ -5,8 +5,8 @@ import { test } from 'bun:test'
 import { assessRisk } from '../../../src/commands/dependabot/risk.js'
 
 /** @param {Array<[name: string, type: string, bump: string]>} dependencies */
-const metadata = (dependencies) => 'updated-dependencies:\n' + dependencies.map(([name, type, bump]) =>
-  `- dependency-name: ${name}\n  dependency-type: direct:${type}\n  update-type: version-update:semver-${bump}\n`).join('')
+const metadata = dependencies => `updated-dependencies:\n${dependencies.map(([name, type, bump]) =>
+  `- dependency-name: ${name}\n  dependency-type: direct:${type}\n  update-type: version-update:semver-${bump}\n`).join('')}`
 
 const risk = (/** @type {Partial<Parameters<typeof assessRisk>[0]>} */ pull) =>
   assessRisk({ title: 'Bump ora from 9.4.1 to 9.4.2', labels: [], files: ['package.json'], commitMessage: '', ci: 'approved', ...pull }).risk
@@ -28,7 +28,7 @@ test('a major is high risk', () => {
 })
 
 test('a grouped pull request takes its biggest bump, not the first of the text', () => {
-  const commitMessage = 'Updates `a` from 1.0.0 to 1.0.1\n' + metadata([['a', 'production', 'patch'], ['b', 'production', 'major']])
+  const commitMessage = `Updates \`a\` from 1.0.0 to 1.0.1\n${metadata([['a', 'production', 'patch'], ['b', 'production', 'major']])}`
   assert.equal(risk({ title: 'Bump the npm group with 2 updates', commitMessage }), 'high')
 })
 

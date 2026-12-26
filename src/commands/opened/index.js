@@ -76,10 +76,10 @@ function render ({ pulls, currentUser }) {
   console.log('')
   console.log('PRs abertos')
   console.log(table([
-    ['Link', (pull) => pull.url],
-    ['Title', (pull) => truncate(pull.title, 63)],
-    ['Author', (pull) => authorLabel(pull.author)],
-    ['Age', (pull) => `${pull.age}d`],
+    ['Link', pull => pull.url],
+    ['Title', pull => truncate(pull.title, 63)],
+    ['Author', pull => authorLabel(pull.author)],
+    ['Age', pull => `${pull.age}d`],
     ['Draft', readyCell],
     ['Mergeable', mergeableCell],
     ['Checks', checksCell],
@@ -90,14 +90,14 @@ function render ({ pulls, currentUser }) {
 
   // github logins and azure e-mails are both case-insensitive
   const myPulls = pulls
-    .filter((pull) => String(pull.author.login).toLowerCase() === currentUser.toLowerCase())
+    .filter(pull => String(pull.author.login).toLowerCase() === currentUser.toLowerCase())
     .sort((left, right) => score(right) - score(left) || right.age - left.age)
 
   console.log('')
   console.log('Meus PRs')
   console.log(table([
-    ['Url', (pull) => pull.url],
-    ['Title', (pull) => pull.title],
+    ['Url', pull => pull.url],
+    ['Title', pull => pull.title],
     ['Draft', readyCell],
     ['Merge', mergeableCell],
     ['Check', checksCell],
@@ -109,14 +109,14 @@ function render ({ pulls, currentUser }) {
   console.log('')
   console.log('PRs abertos por membro')
   console.log(table([
-    ['Membro', (member) => member.author],
-    ['PRs abertos', (member) => member.count],
-    ['Idade do mais velho (dias)', (member) => member.oldestAge]
+    ['Membro', member => member.author],
+    ['PRs abertos', member => member.count],
+    ['Idade do mais velho (dias)', member => member.oldestAge]
   ], memberStats(pulls)))
 
   console.log('')
   console.log('Quantidade de prs abertos: ', pulls.length.toFixed(0))
-  console.log('Idade média: ' + averageAge(pulls) + ' dias corridos')
+  console.log(`Idade média: ${averageAge(pulls)} dias corridos`)
   console.log('Cada autor tem a responsabilidade zelar pelo seu pr até que ele seja publicado')
   console.log('Oque fazer em cada caso:')
   console.log(
@@ -143,11 +143,11 @@ function score (pull) {
  * @param {OpenedPull[]} pulls
  */
 function memberStats (pulls) {
-  return Object.entries(Object.groupBy(pulls, (pull) => pull.author.login ?? 'unknown'))
+  return Object.entries(Object.groupBy(pulls, pull => pull.author.login ?? 'unknown'))
     .map(([author, memberPulls = []]) => ({
       author: authorLabel(memberPulls[0].author) || author,
       count: memberPulls.length,
-      oldestAge: Math.max(...memberPulls.map((pull) => pull.age))
+      oldestAge: Math.max(...memberPulls.map(pull => pull.age))
     }))
     .sort((left, right) => right.count - left.count)
 }

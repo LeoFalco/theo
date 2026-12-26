@@ -16,9 +16,9 @@ export async function fetchMergedPulls ({ remoteInfo, members }) {
     listPullRequests(remoteInfo, { fields: FIELDS, status: 'completed' }))
 
   return pullRequests
-    .filter((pullRequest) => pullRequest.closedDate)
+    .filter(pullRequest => pullRequest.closedDate)
     .filter(createdByTeam(members))
-    .map((pullRequest) => ({
+    .map(pullRequest => ({
       url: pullRequestUrl(remoteInfo, pullRequest.pullRequestId),
       title: pullRequest.title,
       author: pullRequestAuthor(pullRequest.createdBy),
