@@ -1,41 +1,35 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { test } from 'bun:test'
-import chalkTable from 'chalk-table'
+import { stripVTControlCharacters } from 'node:util'
+import { afterEach, test } from 'bun:test'
 import { hyperlink, supportsHyperlinks } from '../../src/utils/hyperlink.js'
+import { table } from '../../src/utils/table.js'
 
 const PULL_REQUEST_URL = 'https://dev.azure.com/org/project/_git/repo/pullrequest/42'
 
-test('should wrap the text in an osc 8 sequence', () => {
-  const linked = hyperlink('#42', PULL_REQUEST_URL, { enabled: true })
+const { FORCE_HYPERLINK } = process.env
+afterEach(() => {
+  if (FORCE_HYPERLINK === undefined) delete process.env.FORCE_HYPERLINK
+  else process.env.FORCE_HYPERLINK = FORCE_HYPERLINK
+})
 
-  assert.equal(linked, `\u001B]8;;${PULL_REQUEST_URL}\u0007#42\u001B]8;;\u0007`)
+test('should link with an osc 8 sequence, or return the text on a terminal without support', () => {
+  process.env.FORCE_HYPERLINK = '1'
+  assert.equal(hyperlink('#42', PULL_REQUEST_URL), `\u001B]8;;${PULL_REQUEST_URL}\u0007#42\u001B]8;;\u0007`)
+
+  process.env.FORCE_HYPERLINK = '0'
+  assert.equal(hyperlink('#42', PULL_REQUEST_URL), '#42')
 })
 
 test('should keep the table aligned, the escape sequences take no width', () => {
-  const columns = { columns: [{ field: 'id', name: 'id' }, { field: 'title', name: 'title' }] }
+  const render = () => table([['id', (id) => hyperlink(id, PULL_REQUEST_URL)], ['title', () => 'title']], ['#42', '#7'])
 
-  const linked = chalkTable(columns, [
-    { id: hyperlink('#42', PULL_REQUEST_URL, { enabled: true }), title: 'linked' },
-    { id: '#7', title: 'plain' }
-  ])
+  process.env.FORCE_HYPERLINK = '1'
+  const linked = render()
+  process.env.FORCE_HYPERLINK = '0'
 
-  const plain = chalkTable(columns, [
-    { id: '#42', title: 'linked' },
-    { id: '#7', title: 'plain' }
-  ])
-
-  // chalk-table pads by the length stripped of ansi codes, a link it does not strip breaks the table
-  assert.equal(stripLinks(linked), plain)
-})
-
-test('should return the text untouched when disabled', () => {
-  assert.equal(hyperlink('#42', PULL_REQUEST_URL, { enabled: false }), '#42')
-})
-
-test('should return the text untouched when there is no url', () => {
-  assert.equal(hyperlink('#42', '', { enabled: true }), '#42')
+  assert.equal(stripVTControlCharacters(linked), stripVTControlCharacters(render()))
 })
 
 test('should not link outside a tty', () => {
@@ -64,19 +58,3 @@ test('should honour FORCE_HYPERLINK over the detection', () => {
   assert.equal(supportsHyperlinks({ env: { FORCE_HYPERLINK: '1' }, isTty: false }), true)
   assert.equal(supportsHyperlinks({ env: { FORCE_HYPERLINK: '0', WT_SESSION: '1' }, isTty: true }), false)
 })
-
-const ESC = String.fromCharCode(27)
-const BEL = String.fromCharCode(7)
-
-/**
- * Removes the osc 8 sequences of a text, keeping the visible characters.
- *
- * @param {string} text
- * @returns {string}
- */
-function stripLinks (text) {
-  return text
-    .split(ESC)
-    .map(part => part.includes(BEL) ? part.slice(part.indexOf(BEL) + 1) : part)
-    .join('')
-}

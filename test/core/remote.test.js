@@ -2,7 +2,7 @@
 
 import assert from 'node:assert'
 import { test } from 'bun:test'
-import { isSameRepository, pullRequestUrl } from '../../src/core/azure.js'
+import { pullRequestUrl } from '../../src/core/azure.js'
 import { parseRemoteUrl } from '../../src/core/remote.js'
 
 test('should identify an azure devops ssh remote', () => {
@@ -59,10 +59,4 @@ test('should encode the project name again in the pull request url', () => {
     pullRequestUrl(/** @type {any} */(remoteInfo), 7),
     'https://dev.azure.com/contoso/My%20Project/_git/MyRepo/pullrequest/7'
   )
-})
-
-test('should match azure repository names ignoring case', () => {
-  assert.equal(isSameRepository('EpbxManagerNet9', 'epbxmanagernet9'), true)
-  assert.equal(isSameRepository('EpbxManagerNet9', 'OtherRepo'), false)
-  assert.equal(isSameRepository(undefined, 'EpbxManagerNet9'), false)
 })

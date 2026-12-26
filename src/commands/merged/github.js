@@ -2,10 +2,9 @@
 
 import { parseISO } from 'date-fns/parseISO'
 import { requireGithubOrg } from '../../core/env.js'
-import { searchPullRequests } from '../../core/github.js'
+import { searchTeamPullRequests } from '../../core/github.js'
 import { getOctokit } from '../../core/octokit.js'
 import { addDays, saoPauloDateTime } from '../../utils/date.js'
-import { sleep } from '../../utils/sleep.js'
 import chalk from 'chalk'
 
 /**
@@ -14,18 +13,20 @@ import chalk from 'chalk'
  */
 export async function fetchMergedPulls ({ members, from, to }) {
   // the search evaluates the range in UTC, where the last evening of Sao Paulo is the next day
-  const pulls = await searchPullRequests({ authors: members, qualifiers: `is:merged merged:${from}..${addDays(to, 1)} sort:merged-desc` })
+  const pulls = await searchTeamPullRequests({
+    members,
+    qualifiers: `is:merged merged:${from}..${addDays(to, 1)} sort:merged-desc`,
+    selection: 'url title mergedAt baseRefName repository { name } author { login ... on User { name } }'
+  })
 
-  return pulls
-    .filter((pull) => pull.mergedAt)
-    .map((pull) => ({
-      url: pull.url,
-      title: pull.title,
-      author: { login: pull.author?.login, name: pull.author?.name },
-      mergedAt: saoPauloDateTime(parseISO(pull.mergedAt)),
-      repository: pull.repository.name,
-      baseRefName: pull.baseRefName
-    }))
+  return pulls.map((pull) => ({
+    url: pull.url,
+    title: pull.title,
+    author: { login: pull.author?.login, name: pull.author?.name },
+    mergedAt: saoPauloDateTime(parseISO(pull.mergedAt)),
+    repository: pull.repository.name,
+    baseRefName: pull.baseRefName
+  }))
 }
 
 /**
@@ -77,7 +78,7 @@ export async function watchPublish (pulls) {
       break
     }
     console.log(new Date().toISOString(), 'Some PRs are still being published waiting...')
-    await sleep(1000)
+    await Bun.sleep(1000)
 
     // moveCursor only exists when stdout is a terminal
     process.stdout.moveCursor?.(0, -(watched.length + 1))

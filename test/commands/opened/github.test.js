@@ -1,64 +1,56 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { test } from 'bun:test'
-import { checkRuns, isChecksInProgress, isChecksPassed } from '../../../src/commands/opened/github.js'
+import { afterEach, mock, spyOn, test } from 'bun:test'
+import { fetchMergedPulls } from '../../../src/commands/merged/github.js'
+import { fetchOpenedPulls } from '../../../src/commands/opened/github.js'
+import { getOctokit } from '../../../src/core/octokit.js'
 
-/**
- * A pull as the GraphQL search returns it.
- * @param {Array<[string, string | null]>} runs - name and conclusion of each check run
- * @param {string} [state] - combined commit status
- */
-function pull (runs, state) {
-  const contexts = runs.map(([name, conclusion]) => ({ name, conclusion }))
-  return { commits: { nodes: [{ commit: { status: state ? { state } : null, statusCheckRollup: { contexts: { nodes: [...contexts, {}] } } } }] } }
+process.env.GH_TOKEN ||= 'test'
+const { GITHUB_ORG } = process.env
+
+afterEach(() => {
+  mock.restore()
+  if (GITHUB_ORG === undefined) delete process.env.GITHUB_ORG
+  else process.env.GITHUB_ORG = GITHUB_ORG
+})
+
+/** @param {Array<Record<string, any>>} nodes */
+function fakeSearch (nodes) {
+  process.env.GITHUB_ORG = 'contoso'
+  return spyOn(getOctokit().graphql, 'paginate').mockResolvedValue({ search: { nodes } })
 }
 
-const passed = (/** @type {any} */ p) => isChecksPassed(p, checkRuns(p))
-const inProgress = (/** @type {any} */ p) => isChecksInProgress(p, checkRuns(p))
+const openPull = {
+  url: 'u',
+  title: 't',
+  isDraft: false,
+  mergeable: 'MERGEABLE',
+  createdAt: '2026-01-01T00:00:00Z',
+  reviewDecision: 'APPROVED',
+  author: { login: 'leo', name: 'Leo' },
+  labels: { nodes: [] },
+  reviews: { nodes: [{ author: { login: 'panegace' } }] },
+  commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
+}
 
-test('should pass when every check is green, skipped or neutral', () => {
-  const p = pull([['lint', 'SUCCESS'], ['test', 'SKIPPED'], ['coverage', 'NEUTRAL']])
+test('normalizes an open pull request, the quality gate being an approval of the quality team', async () => {
+  fakeSearch([openPull, { ...openPull, author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }])
+  const [first, ghost] = await fetchOpenedPulls({ members: ['leo'] })
 
-  assert.equal(passed(p), true)
-  assert.equal(inProgress(p), false)
+  assert.deepEqual({ ...first, age: 1 }, { url: 'u', title: 't', author: { login: 'leo', name: 'Leo' }, ready: true, mergeable: true, ci: 'none', approved: true, notRejected: true, quality: true, age: 1 })
+  assert.deepEqual([ghost.approved, ghost.notRejected, ghost.mergeable, ghost.quality], [false, false, false, false])
 })
 
-test('should not pass when one check failed', () => {
-  const p = pull([['lint', 'SUCCESS'], ['test', 'FAILURE']])
-
-  assert.equal(passed(p), false)
-  assert.equal(inProgress(p), false)
+test('leaves out the pull requests labeled to wait', async () => {
+  fakeSearch([{ ...openPull, labels: { nodes: [{ name: 'Wait deploy' }] } }])
+  assert.deepEqual(await fetchOpenedPulls({ members: ['leo'] }), [])
 })
 
-test('should pass when a rerun of a failed check succeeded', () => {
-  assert.equal(passed(pull([['test', 'FAILURE'], ['test', 'SUCCESS']])), true)
-})
+test('searches one UTC day further, where the last evening of Sao Paulo ends', async () => {
+  const search = fakeSearch([{ url: 'u', title: 't', mergedAt: '2026-03-11T01:00:00Z', baseRefName: 'main', repository: { name: 'r' }, author: { login: 'leo', name: null } }])
+  const [pull] = await fetchMergedPulls({ members: ['leo'], from: '2026-03-10', to: '2026-03-10' })
 
-test('should not pass and report progress when one check is still running', () => {
-  const p = pull([['lint', 'SUCCESS'], ['test', null]])
-
-  assert.equal(passed(p), false)
-  assert.equal(inProgress(p), true)
-})
-
-test('should pass when there is no check', () => {
-  assert.equal(passed(pull([])), true)
-  assert.equal(inProgress(pull([])), false)
-})
-
-test('should follow the combined commit status of external ci', () => {
-  assert.equal(passed(pull([['lint', 'SUCCESS']], 'FAILURE')), false)
-  assert.equal(passed(pull([['lint', 'SUCCESS']], 'ERROR')), false)
-  assert.equal(inProgress(pull([['lint', 'SUCCESS']], 'FAILURE')), false)
-  assert.equal(passed(pull([], 'PENDING')), false)
-  assert.equal(inProgress(pull([], 'PENDING')), true)
-  assert.equal(passed(pull([], 'SUCCESS')), true)
-})
-
-test('should ignore the PR Pattern check', () => {
-  const p = pull([['lint', 'SUCCESS'], ['PR Pattern', 'FAILURE'], ['PR Pattern', null]])
-
-  assert.equal(passed(p), true)
-  assert.equal(inProgress(p), false)
+  assert.match(String(/** @type {any} */ (search.mock.calls[0][1]).searchQuery), /merged:2026-03-10\.\.2026-03-11/)
+  assert.equal(pull.mergedAt, '2026-03-10 22:00')
 })

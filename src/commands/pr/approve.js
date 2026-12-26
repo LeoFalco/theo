@@ -2,9 +2,9 @@
 
 import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
-import { $ } from '../../core/exec.js'
-import { info } from '../../core/patch-console-log.js'
-import { approvePullRequest, isSameRepository, listPullRequests, pullRequestUrl, showPullRequest } from '../../core/azure.js'
+import { run } from '../../core/exec.js'
+import { info } from '../../core/log.js'
+import { approvePullRequest, listPullRequests, pullRequestUrl, showPullRequest } from '../../core/azure.js'
 import { resolveTarget } from './target.js'
 
 const { bold, cyan, green } = chalk
@@ -22,13 +22,7 @@ export async function approveAction (options) {
   const { remoteInfo, pullRequestId, branch } = await resolveTarget(options)
 
   if (remoteInfo.provider === 'github') {
-    const result = await $(['gh', 'pr', 'review', String(pullRequestId ?? branch), '--approve'], {
-      stdio: 'inherit',
-      loading: false,
-      disableLog: true,
-      reject: false,
-      returnProperty: 'all'
-    })
+    const result = await run(['gh', 'pr', 'review', String(pullRequestId ?? branch), '--approve'], { stdio: 'inherit', log: 'none' })
     if (!result.success) process.exitCode = 1
     return
   }
@@ -77,8 +71,11 @@ async function assertInRepository (remoteInfo, pullRequestId) {
   const { repository } = await showPullRequest(remoteInfo, pullRequestId, ['repository'])
 
   // repository names are only unique within a project
-  if (!isSameRepository(repository?.name, remoteInfo.repository) || !isSameRepository(repository?.project?.name, remoteInfo.project)) {
-    throw new UserError(`pull request #${pullRequestId} belongs to ${repository?.project?.name}/${repository?.name}, not to ${remoteInfo.project}/${remoteInfo.repository}`)
+  const actual = `${repository.project.name}/${repository.name}`
+  const expected = `${remoteInfo.project}/${remoteInfo.repository}`
+  // azure names are case-insensitive
+  if (actual.toLowerCase() !== expected.toLowerCase()) {
+    throw new UserError(`pull request #${pullRequestId} belongs to ${actual}, not to ${expected}`)
   }
 
   return pullRequestId

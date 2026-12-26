@@ -1,26 +1,27 @@
+// @ts-check
+
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { Command } from 'commander'
 import { installCommands } from '../../src/commands/index.js'
 
-async function installedNames (requested) {
+async function installedNames (/** @type {string | undefined} */ requested) {
   const program = new Command()
   await installCommands({ program, requested })
   return program.commands.map((command) => command.name())
 }
 
-test('a command named after its directory loads only that directory', async () => {
-  assert.deepEqual(await installedNames('push'), ['push'])
+test('every folder registers the command of its name, and only it', async () => {
+  const folders = readdirSync(join(import.meta.dir, '../../src/commands'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+
+  for (const folder of folders) assert.deepEqual(await installedNames(folder), [folder])
+  assert.deepEqual(await installedNames(undefined), folders.sort())
 })
 
-test('a prefix loads every directory that starts with it', async () => {
-  assert.deepEqual((await installedNames('repo')).sort(), ['repo'])
-  assert.deepEqual((await installedNames('pr')).sort(), ['pr', 'pr-clean'])
-})
-
-test('no argument, a typo or a name that differs from its directory loads everything', async () => {
-  const all = await installedNames(undefined)
-  assert.ok(all.length > 20)
-  assert.deepEqual(await installedNames('naoexiste'), all)
-  assert.ok((await installedNames('amend')).includes('amend'))
+test('a typo loads everything', async () => {
+  assert.deepEqual(await installedNames('naoexiste'), await installedNames(undefined))
 })

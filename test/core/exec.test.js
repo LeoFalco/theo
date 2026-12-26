@@ -5,59 +5,41 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'bun:test'
-import { $, parseCommandString } from '../../src/core/exec.js'
+import { $, run } from '../../src/core/exec.js'
 
 const PRINT_ARGV = 'console.log(JSON.stringify(process.argv.slice(1)))'
 
 test('should keep separators and spaces of an argument passed as an array', async () => {
   const path = join('C:', 'Program Files', 'theo', '.git')
 
-  const output = await $(['bun', '-e', PRINT_ARGV, path], { loading: false, disableLog: true })
+  const output = await $(['bun', '-e', PRINT_ARGV, path], { log: 'none' })
 
-  assert.deepEqual(JSON.parse(String(output)), [path])
+  assert.deepEqual(JSON.parse(output), [path])
 })
 
-test('should split a command passed as a string', async () => {
-  const output = await $(`bun -e ${PRINT_ARGV} first second`, { loading: false, disableLog: true })
+// az writes windows-1252 when its stdout is a pipe on windows
+test('should decode utf-8, and windows-1252 when the output is not utf-8', async () => {
+  const print = (/** @type {number[]} */ ...bytes) => $(['bun', '-e', `process.stdout.write(Buffer.from([${bytes}]))`], { log: 'none' })
 
-  assert.deepEqual(JSON.parse(String(output)), ['first', 'second'])
-})
-
-test('should return raw bytes when the buffer encoding is requested', async () => {
-  const script = 'process.stdout.write(Buffer.from([0x61, 0xE7, 0x6F]))'
-
-  const result = await $(['bun', '-e', script], {
-    loading: false,
-    disableLog: true,
-    encoding: 'buffer',
-    returnProperty: 'all'
-  })
-
-  assert.ok(ArrayBuffer.isView(result.stdout), 'stdout should be raw bytes')
-  assert.deepEqual([...result.stdout], [0x61, 0xE7, 0x6F])
-})
-
-test('should split like execa: escaped spaces stay inside the token', () => {
-  assert.deepEqual(parseCommandString('  a\\ b  c  '), ['a b', 'c'])
-  assert.deepEqual(parseCommandString('trailing\\ '), ['trailing '])
-  assert.deepEqual(parseCommandString(''), [])
+  assert.equal(await print(...Buffer.from('ações “x”', 'utf8')), 'ações “x”')
+  assert.equal(await print(0x61, 0xE7, 0xF5, 0x65, 0x73, 0x20, 0x93, 0x78, 0x94), 'ações “x”')
 })
 
 test('should throw with the exit code and stderr when the command fails', async () => {
-  const failing = $(['bun', '-e', 'console.error("boom"); process.exit(3)'], { loading: false, disableLog: true })
+  const failing = $(['bun', '-e', 'console.error("boom"); process.exit(3)'], { log: 'none' })
 
   await assert.rejects(failing, /exit code 3[\s\S]*boom/)
 })
 
-test('should return the exit code instead of throwing when reject is false', async () => {
-  const result = await $(['bun', '-e', 'process.exit(2)'], { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
+test('run should return the exit code instead of throwing', async () => {
+  const result = await run(['bun', '-e', 'process.exit(2)'], { log: 'none' })
 
   assert.equal(result.exitCode, 2)
   assert.equal(result.success, false)
 })
 
-test('should report a missing command as a failure when reject is false', async () => {
-  const result = await $(['theo-command-that-does-not-exist'], { loading: false, disableLog: true, reject: false, returnProperty: 'all' })
+test('run should report a missing command as a failure', async () => {
+  const result = await run(['theo-command-that-does-not-exist'], { log: 'none' })
 
   assert.equal(result.success, false)
 })
@@ -71,7 +53,7 @@ function createShim () {
 test.if(process.platform === 'win32')('should run a .cmd shim by its path', async () => {
   const dir = createShim()
 
-  assert.equal(await $([join(dir, 'theo-shim.cmd'), 'hello'], { loading: false, disableLog: true }), 'hello')
+  assert.equal(await $([join(dir, 'theo-shim.cmd'), 'hello'], { log: 'none' }), 'hello')
 })
 
 test.if(process.platform === 'win32')('should run a .cmd shim found in PATH, like az', async () => {
@@ -81,7 +63,7 @@ test.if(process.platform === 'win32')('should run a .cmd shim found in PATH, lik
   const previousPath = process.env[key]
   process.env[key] = `${dir};${previousPath}`
   try {
-    assert.equal(await $(['theo-shim', 'hello'], { loading: false, disableLog: true }), 'hello')
+    assert.equal(await $(['theo-shim', 'hello'], { log: 'none' }), 'hello')
   } finally {
     process.env[key] = previousPath
   }
