@@ -1,101 +1,71 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'bun:test'
-import homolog, { pendingCommits } from '../../src/commands/homolog/index.js'
+import { afterEach, beforeEach, test } from 'bun:test'
+import { action as homolog } from '../../src/commands/homolog/index.js'
+import { createRepo } from '../helpers/repo.js'
 
-test('should keep only the commits not yet applied, in order', () => {
-  assert.deepEqual(pendingCommits('- aaa\n+ bbb\n- ccc\n+ ddd'), ['bbb', 'ddd'])
-})
+/** @type {ReturnType<typeof createRepo>} */
+let repo
 
-test('should return nothing when every commit is already applied', () => {
-  assert.deepEqual(pendingCommits('- aaa'), [])
-  assert.deepEqual(pendingCommits(''), [])
+beforeEach(() => {
+  repo = createRepo()
 })
+afterEach(() => repo.cleanup())
 
 test('should abort a conflicting rebase of homolog and return to the initial branch', async () => {
-  const originalCwd = process.cwd()
-  const root = mkdtempSync(join(tmpdir(), 'homolog-'))
-  const remote = join(root, 'remote.git')
-  const dir = join(root, 'work')
-  /** @param {string[]} args */
-  const git = (...args) => {
-    const result = Bun.spawnSync(['git', ...args], { cwd: dir })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-    return result.stdout.toString().trim()
-  }
-  /** @param {string} content */
-  const commit = (content) => {
-    writeFileSync(join(dir, 'file.txt'), content)
-    git('commit', '-am', content)
-  }
+  repo.git('checkout', '-b', 'homolog')
+  repo.commit('file.txt', 'homolog')
+  repo.git('push', 'origin', 'homolog')
+  const pushed = repo.git('rev-parse', 'homolog')
+  repo.git('checkout', 'main')
+  repo.commit('file.txt', 'main')
+  repo.git('push', 'origin', 'main')
+  repo.git('checkout', '-b', 'feat')
 
-  try {
-    Bun.spawnSync(['git', 'init', '--bare', '-b', 'main', remote])
-    Bun.spawnSync(['git', 'init', '-b', 'main', dir])
-    git('config', 'user.name', 't')
-    git('config', 'user.email', 't@t')
-    writeFileSync(join(dir, 'file.txt'), 'base')
-    git('add', 'file.txt')
-    git('commit', '-m', 'base')
-    git('remote', 'add', 'origin', remote)
-    git('checkout', '-b', 'homolog')
-    commit('homolog')
-    git('push', 'origin', 'main', 'homolog')
-    git('checkout', 'main')
-    commit('main')
-    git('push', 'origin', 'main')
-    git('checkout', '-b', 'feat')
-    git('branch', '-D', 'homolog')
-    process.chdir(dir)
+  await assert.rejects(homolog(), /nothing was pushed/)
 
-    await assert.rejects(homolog.action(), /nothing was pushed/)
-
-    assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
-    assert.equal(existsSync(join(dir, '.git', 'rebase-merge')), false)
-    assert.equal(git('--git-dir', remote, 'rev-parse', 'homolog'), git('rev-parse', 'homolog'))
-  } finally {
-    process.chdir(originalCwd)
-    rmSync(root, { recursive: true, force: true })
-  }
+  assert.equal(repo.git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
+  assert.equal(existsSync(join(repo.dir, '.git', 'rebase-merge')), false)
+  assert.equal(repo.remoteGit('rev-parse', 'homolog'), pushed)
 })
 
-test('should create homolog on the remote when it does not exist yet', async () => {
-  const originalCwd = process.cwd()
-  const root = mkdtempSync(join(tmpdir(), 'homolog-'))
-  const remote = join(root, 'remote.git')
-  const dir = join(root, 'work')
-  /** @param {string[]} args */
-  const git = (...args) => {
-    const result = Bun.spawnSync(['git', ...args], { cwd: dir })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-    return result.stdout.toString().trim()
-  }
+test('should find homolog from a clone of a single branch', async () => {
+  repo.git('push', 'origin', 'main:homolog')
+  repo.git('config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main')
+  repo.git('update-ref', '-d', 'refs/remotes/origin/homolog')
+  repo.git('checkout', '-b', 'feat')
+  repo.commit('a.txt')
 
-  try {
-    Bun.spawnSync(['git', 'init', '--bare', '-b', 'main', remote])
-    Bun.spawnSync(['git', 'init', '-b', 'main', dir])
-    git('config', 'user.name', 't')
-    git('config', 'user.email', 't@t')
-    writeFileSync(join(dir, 'file.txt'), 'base')
-    git('add', 'file.txt')
-    git('commit', '-m', 'base')
-    git('remote', 'add', 'origin', remote)
-    git('push', 'origin', 'main')
-    git('checkout', '-b', 'feat')
-    writeFileSync(join(dir, 'file.txt'), 'feat')
-    git('commit', '-am', 'feat')
-    process.chdir(dir)
+  await homolog()
 
-    await homolog.action()
+  assert.equal(repo.remoteGit('log', '--format=%s', 'main..homolog'), 'a.txt')
+})
 
-    assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
-    assert.equal(git('--git-dir', remote, 'log', '-1', '--format=%s', 'homolog'), 'feat')
-  } finally {
-    process.chdir(originalCwd)
-    rmSync(root, { recursive: true, force: true })
-  }
+test('should create homolog, then add to it only the commits it does not have', async () => {
+  repo.git('checkout', '-b', 'feat')
+  repo.commit('a.txt')
+  await homolog()
+  repo.commit('b.txt')
+  repo.commit('c.txt')
+
+  await homolog()
+
+  assert.equal(repo.git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
+  assert.equal(repo.remoteGit('log', '--reverse', '--format=%s', 'main..homolog'), 'a.txt\nb.txt\nc.txt')
+})
+
+test('should leave the commits of a local homolog alone', async () => {
+  repo.git('checkout', '-b', 'homolog')
+  repo.commit('local.txt')
+  const local = repo.git('rev-parse', 'homolog')
+  repo.git('checkout', '-b', 'feat', 'main')
+  repo.commit('a.txt')
+
+  await homolog()
+
+  assert.equal(repo.git('rev-parse', 'homolog'), local)
+  assert.equal(repo.remoteGit('log', '--format=%s', 'main..homolog'), 'a.txt')
 })

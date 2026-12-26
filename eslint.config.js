@@ -4,7 +4,6 @@ import globals from 'globals'
 import pluginImport from 'eslint-plugin-import-x'
 
 export default [
-  { ignores: ['dashboard/'] },
   js.configs.recommended,
   stylistic.configs.customize({
     indent: 2,

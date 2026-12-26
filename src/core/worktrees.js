@@ -2,71 +2,52 @@
 
 import { resolve } from 'node:path'
 import { $ } from './exec.js'
+import { warn } from './log.js'
 
 /**
- * Lists the git worktrees of the current repository. The first entry is always the
- * main worktree (flagged with `isMain: true`).
- * @returns {Promise<Array<{ path: string, branch?: string, isMain?: boolean, locked?: boolean, lockReason?: string }>>}
+ * @typedef {{ path: string, branch?: string, isMain: boolean, isCurrent: boolean, locked: boolean, lockReason?: string }} WorkTree
+ */
+
+/**
+ * The git worktrees of the current repository. Git lists the main one first.
+ * @returns {Promise<WorkTree[]>}
  */
 export async function listWorkTrees () {
-  const output = await $('git worktree list --porcelain', { disableLog: true, loading: false })
-  if (typeof output !== 'string' || output === '') return []
+  const [output, topLevel] = await Promise.all([
+    $(['git', 'worktree', 'list', '--porcelain'], { log: 'none' }),
+    $(['git', 'rev-parse', '--show-toplevel'], { log: 'none' })
+  ])
 
-  const workTrees = []
-  let current = {}
-  for (const line of output.split('\n')) {
-    if (line === '') {
-      if (current.path) workTrees.push(current)
-      current = {}
-      continue
+  return output.split('\n\n').map((/** @type {string} */ block, /** @type {number} */ index) => {
+    const fields = new Map(block.split('\n').map((line) => {
+      const [key, ...value] = line.split(' ')
+      return [key, value.join(' ')]
+    }))
+    const path = String(fields.get('worktree'))
+    return {
+      path,
+      branch: fields.get('branch')?.replace('refs/heads/', ''),
+      isMain: index === 0,
+      isCurrent: resolve(path) === resolve(topLevel),
+      locked: fields.has('locked'),
+      lockReason: fields.get('locked') || undefined
     }
-    const [key, ...rest] = line.split(' ')
-    const value = rest.join(' ')
-    if (key === 'worktree') current.path = value
-    else if (key === 'branch') current.branch = value.replace('refs/heads/', '')
-    else if (key === 'locked') {
-      current.locked = true
-      if (value) current.lockReason = value
-    }
+  })
+}
+
+/**
+ * O git recusa remover a worktree principal e a atual. Sem saber qual é a atual, nenhuma é removível.
+ * @param {WorkTree[]} workTrees
+ */
+export function removableWorkTrees (workTrees) {
+  if (!workTrees.some((workTree) => workTree.isCurrent)) {
+    warn('Não foi possível identificar a worktree atual — nenhuma worktree será removida')
+    return []
   }
-  if (current.path) workTrees.push(current)
-
-  if (workTrees.length > 0) workTrees[0].isMain = true
-  return workTrees
+  return workTrees.filter((workTree) => !workTree.isMain && !workTree.isCurrent)
 }
 
-/**
- * @template {{ path: string }} T
- * @param {T[]} workTrees
- * @returns {Promise<T | undefined>}
- */
-export async function findCurrentWorkTree (workTrees) {
-  const topLevel = resolve(await $(['git', 'rev-parse', '--show-toplevel'], { disableLog: true, loading: false }))
-  return workTrees.find((w) => resolve(w.path) === topLevel)
-}
-
-/**
- * Extracts a pid from a worktree lock reason, e.g. "claude session foo (pid 8968 start ...)".
- * @param {string | undefined} lockReason
- * @returns {number | undefined}
- */
-export function extractLockPid (lockReason) {
-  const match = /\bpid\s+(\d+)/.exec(lockReason || '')
-  return match ? Number(match[1]) : undefined
-}
-
-/**
- * Checks whether a process with the given pid is still alive. Works cross-platform:
- * Node's `process.kill(pid, 0)` sends no signal, it only probes for existence.
- * @param {number} pid
- * @returns {boolean}
- */
-export function isProcessAlive (pid) {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    // ESRCH: no such process. EPERM: process exists but we lack permission — still alive.
-    return err.code === 'EPERM'
-  }
+/** @param {WorkTree} workTree */
+export function workTreeLabel ({ path, branch }) {
+  return branch ? `${path} (${branch})` : path
 }

@@ -1,15 +1,17 @@
 // @ts-check
 
 import chalk from 'chalk'
-import chalkTable from 'chalk-table'
-import { $ } from '../../core/exec.js'
+import { $, run } from '../../core/exec.js'
 import { requireGithubOrg } from '../../core/env.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
+import { table } from '../../utils/table.js'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const ADMIN = 'admin'
+// da mais alta para a mais baixa
+const MERGE_PERMISSIONS = [ADMIN, 'maintain', 'push']
 
 // Severidades do Dependabot da mais grave para a menos grave.
 // A ordem define como cada nível aparece na coluna de vulnerabilidades.
@@ -20,48 +22,50 @@ const SEVERITIES = [
   { key: 'low', color: chalk.blue }
 ]
 
-class ReposCommand {
-  /**
-   * @param {Object} param
-   * @param {import('commander').Command} param.program
-   */
-  install ({ program }) {
-    program
-      .command('repos')
-      .description('list organization repositories you can merge into')
-      .action(this.action.bind(this))
+/**
+ * @typedef {{ total: number, critical: number, high: number, medium: number, low: number }} Counts
+ * @typedef {{ repo: string, permission: string, counts: Counts | null, failed: boolean, vulnerabilities: string }} Row
+ */
+
+/**
+ * @param {Object} param
+ * @param {import('commander').Command} param.program
+ */
+export function install ({ program }) {
+  program
+    .command('repos')
+    .description('list organization repositories you can merge into')
+    .action(action)
+}
+
+async function action () {
+  const org = requireGithubOrg()
+  const mergeableRepos = await fetchMergeableRepos(org)
+
+  if (mergeableRepos.length === 0) {
+    console.log(chalk.yellow(`Nenhum repositório da org ${org} com permissão de merge`))
+    return
   }
 
-  async action () {
-    const mergeableRepos = await fetchMergeableRepos()
+  const rows = await mapWithConcurrency(mergeableRepos, 8, (row) => withVulnerabilities(org, row))
+  rows.sort(bySeverityDesc)
 
-    if (mergeableRepos.length === 0) {
-      console.log(chalk.yellow(`Nenhum repositório da org ${requireGithubOrg()} com permissão de merge`))
-      return
-    }
+  printTable(rows)
 
-    const rows = await mapWithConcurrency(mergeableRepos, 8, withVulnerabilities)
-    rows.sort(bySeverityDesc)
+  const totals = sumTotals(rows)
+  printSummary(totals, await readPreviousTotals())
 
-    printTable(rows)
-
-    const previous = await readPreviousTotals()
-    const totals = sumTotals(rows)
-    printSummary(totals, previous)
-
-    const anyFailed = rows.some((row) => row.failed)
-    if (!anyFailed) {
-      await writePreviousTotals(totals)
-    } else {
-      console.log('')
-      console.log(chalk.dim('Snapshot nao atualizado: alguma consulta ao Dependabot falhou.'))
-    }
+  if (rows.some((row) => row.failed)) {
+    console.log('')
+    console.log(chalk.dim('Snapshot nao atualizado: alguma consulta ao Dependabot falhou.'))
+    return
   }
+  await writePreviousTotals(totals)
 }
 
 /**
- * @param {{ total: number, critical: number, high: number, medium: number, low: number }} totals
- * @param {{ total: number, critical: number, high: number, medium: number, low: number } | null} previous
+ * @param {Counts} totals
+ * @param {Counts | null} previous
  */
 function printSummary (totals, previous) {
   console.log('')
@@ -79,54 +83,48 @@ function printSummary (totals, previous) {
 }
 
 /**
+ * @param {string} org
  * @returns {Promise<Array<{ repo: string, permission: string }>>}
  */
-async function fetchMergeableRepos () {
-  const org = requireGithubOrg()
+async function fetchMergeableRepos (org) {
+  /** @type {any[]} */
+  const repos = await $(['gh', 'api', '--paginate', '/user/repos?affiliation=organization_member'], { json: true, log: 'line' })
 
-  const repos = await $('gh api --paginate /user/repos?affiliation=organization_member', {
-    json: true,
-    loading: false
-  })
-
-  return (repos || [])
-    // @ts-ignore
-    .filter((repo) => repo.owner?.login?.toLowerCase() === org.toLowerCase())
-    // @ts-ignore
-    .filter((repo) => canMerge(repo.permissions))
-    // @ts-ignore
-    .map((repo) => ({ repo: repo.name, permission: highestPermission(repo.permissions) }))
-    .sort((/** @type {{ repo: string }} */ a, /** @type {{ repo: string }} */ b) => a.repo.localeCompare(b.repo))
+  return repos
+    .filter(({ owner }) => owner.login.toLowerCase() === org.toLowerCase())
+    .map(({ name, permissions }) => ({ repo: name, permission: MERGE_PERMISSIONS.find((permission) => permissions[permission]) ?? '' }))
+    .filter(({ permission }) => permission)
+    .sort((a, b) => a.repo.localeCompare(b.repo))
 }
 
 /**
  * So consulta o Dependabot quando o usuario e admin (a API exige esse acesso).
- * Mantem `counts` na linha para permitir a ordenacao por severidade e a
- * agregacao final; `failed` sinaliza falha de API para nao gravar o snapshot.
+ * `failed` sinaliza falha de API para nao gravar o snapshot.
+ * @param {string} org
  * @param {{ repo: string, permission: string }} row
- * @returns {Promise<{ repo: string, permission: string, counts: Record<string, number> | null, failed: boolean, vulnerabilities: string }>}
+ * @returns {Promise<Row>}
  */
-async function withVulnerabilities (row) {
+async function withVulnerabilities (org, row) {
   if (row.permission !== ADMIN) {
     return { ...row, counts: null, failed: false, vulnerabilities: chalk.dim('-') }
   }
 
-  const { counts, failed } = await countVulnerabilities(row.repo)
+  const { counts, failed } = await countVulnerabilities(org, row.repo)
   return { ...row, counts, failed, vulnerabilities: formatVulnerabilities(counts) }
 }
 
 /**
- * @param {Array<{ counts: Record<string, number> | null }>} rows
- * @returns {{ total: number, critical: number, high: number, medium: number, low: number }}
+ * @param {Array<{ counts: Counts | null }>} rows
+ * @returns {Counts}
  */
 export function sumTotals (rows) {
   const totals = { total: 0, critical: 0, high: 0, medium: 0, low: 0 }
 
   for (const row of rows) {
     if (!row.counts) continue
-    totals.total += row.counts.total || 0
+    totals.total += row.counts.total
     for (const { key } of SEVERITIES) {
-      totals[key] += row.counts[key] || 0
+      totals[key] += row.counts[key]
     }
   }
 
@@ -135,11 +133,11 @@ export function sumTotals (rows) {
 
 /**
  * @param {number} current
- * @param {number | null | undefined} previous
+ * @param {number | undefined} previous
  * @returns {string}
  */
 export function formatDelta (current, previous) {
-  if (previous === null || previous === undefined) return ''
+  if (previous === undefined) return ''
 
   const diff = current - previous
   if (diff === 0) return ''
@@ -151,7 +149,7 @@ const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.
 
 /**
  * Le o snapshot de totais do ultimo run integro.
- * @returns {Promise<{ total: number, critical: number, high: number, medium: number, low: number } | null>}
+ * @returns {Promise<Counts | null>}
  */
 async function readPreviousTotals () {
   try {
@@ -165,7 +163,7 @@ async function readPreviousTotals () {
 }
 
 /**
- * @param {{ total: number, critical: number, high: number, medium: number, low: number }} totals
+ * @param {Counts} totals
  * @returns {Promise<void>}
  */
 async function writePreviousTotals (totals) {
@@ -174,8 +172,8 @@ async function writePreviousTotals (totals) {
 }
 
 /**
- * @param {{ counts: Record<string, number> | null }} a
- * @param {{ counts: Record<string, number> | null }} b
+ * @param {{ counts: Counts | null }} a
+ * @param {{ counts: Counts | null }} b
  * @returns {number}
  */
 function bySeverityDesc (a, b) {
@@ -183,7 +181,7 @@ function bySeverityDesc (a, b) {
   if (!b.counts) return -1
 
   for (const { key } of SEVERITIES) {
-    const diff = (b.counts[key] || 0) - (a.counts[key] || 0)
+    const diff = b.counts[key] - a.counts[key]
     if (diff !== 0) return diff
   }
   return 0
@@ -192,33 +190,29 @@ function bySeverityDesc (a, b) {
 /**
  * Diferencia "sem dados" (Dependabot desligado / sem acesso: 404 ou 403) de
  * "falha de API" (rede, 5xx, rate limit), para nao envenenar a baseline.
+ * @param {string} org
  * @param {string} repo
- * @returns {Promise<{ counts: Record<string, number> | null, failed: boolean }>}
+ * @returns {Promise<{ counts: Counts | null, failed: boolean }>}
  */
-async function countVulnerabilities (repo) {
-  const result = /** @type {{ success: boolean, stdout: string | undefined, stderr: string | undefined }} */ (await $(`gh api --paginate /repos/${requireGithubOrg()}/${repo}/dependabot/alerts?state=open&per_page=100`, {
-    loading: false,
-    reject: false,
-    returnProperty: 'all'
-  }))
+async function countVulnerabilities (org, repo) {
+  const result = await run(['gh', 'api', '--paginate', `/repos/${org}/${repo}/dependabot/alerts?state=open&per_page=100`], { log: 'line' })
 
   if (!result.success) {
-    const noData = /HTTP (404|403)/.test(result.stderr || '')
+    const noData = /HTTP (404|403)/.test(result.stderr)
     return { counts: null, failed: !noData }
   }
 
-  /** @type {any[]} */
-  const alerts = JSON.parse(result.stdout || '[]')
-  /** @type {Record<string, number>} */
-  const counts = { total: alerts.length }
-  for (const { key } of SEVERITIES) {
-    counts[key] = alerts.filter((alert) => alert?.security_advisory?.severity === key).length
+  /** @type {Array<{ security_advisory: { severity: string } }>} */
+  const alerts = JSON.parse(result.stdout)
+  const count = (/** @type {string} */ severity) => alerts.filter((alert) => alert.security_advisory.severity === severity).length
+  return {
+    counts: { total: alerts.length, critical: count('critical'), high: count('high'), medium: count('medium'), low: count('low') },
+    failed: false
   }
-  return { counts, failed: false }
 }
 
 /**
- * @param {Record<string, number> | null} counts
+ * @param {Counts | null} counts
  * @returns {string}
  */
 function formatVulnerabilities (counts) {
@@ -233,38 +227,14 @@ function formatVulnerabilities (counts) {
   return `${chalk.bold(counts.total)} (${breakdown})`
 }
 
-/**
- * @param {Array<{ repo: string, permission: string, vulnerabilities: string }>} rows
- */
+/** @param {Row[]} rows */
 function printTable (rows) {
   console.log('')
-  console.log(chalkTable({
-    columns: [
-      { field: 'repo', name: chalk.cyan('Repo') },
-      { field: 'permission', name: chalk.cyan('Permissão') },
-      { field: 'vulnerabilities', name: chalk.cyan('Vulnerabilidades') }
-    ]
-  }, rows))
+  console.log(table([
+    ['Repo', (row) => row.repo],
+    ['Permissão', (row) => row.permission],
+    ['Vulnerabilidades', (row) => row.vulnerabilities]
+  ], rows))
   console.log('')
   console.log(chalk.dim(`${rows.length} repositórios`))
 }
-
-/**
- * @param {{ admin?: boolean; maintain?: boolean; push?: boolean }} [permissions]
- * @returns {boolean}
- */
-function canMerge (permissions) {
-  return Boolean(permissions?.push || permissions?.maintain || permissions?.admin)
-}
-
-/**
- * @param {{ admin?: boolean; maintain?: boolean; push?: boolean }} permissions
- * @returns {string}
- */
-function highestPermission (permissions) {
-  if (permissions.admin) return ADMIN
-  if (permissions.maintain) return 'maintain'
-  return 'push'
-}
-
-export default new ReposCommand()
