@@ -45,7 +45,7 @@ show_changelog() {
   '
 
   echo
-  echo "▷ Full changelog: https://github.com/LeoFalco/theo/commits/master"
+  echo "▷ Full changelog: https://github.com/LeoFalco/theo/commits/main"
 }
 
 if [ -d ~/.fc-tools ]; then
@@ -63,14 +63,18 @@ else
   echo "▷ Updating theo..."
 
   OLD_HEAD=$(git rev-parse HEAD)
+  # the default branch was renamed: move clones still on master, --ff-only below protects local commits
+  if [ "$(git rev-parse --abbrev-ref HEAD)" = "master" ] && git branch -m master main; then
+    git config branch.main.merge refs/heads/main
+  fi
   # ~/.theo may be a development checkout: never move a branch or discard edits
-  if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ "$(git rev-parse --abbrev-ref HEAD)" != "master" ]; then
-    echo "▷ ~/.theo has uncommitted changes or is not on the master branch, not updating."
-    echo "▷ Commit or stash the changes, run 'git -C ~/.theo checkout master' and try again."
+  if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
+    echo "▷ ~/.theo has uncommitted changes or is not on the main branch, not updating."
+    echo "▷ Commit or stash the changes, run 'git -C ~/.theo checkout main' and try again."
     exit 1
   fi
-  if ! git pull --ff-only origin master; then
-    echo "▷ Could not fast-forward ~/.theo to origin/master, not updating."
+  if ! git pull --ff-only origin main; then
+    echo "▷ Could not fast-forward ~/.theo to origin/main, not updating."
     exit 1
   fi
 

@@ -45,7 +45,7 @@ function Show-Changelog([string]$installDir, [string]$oldHead) {
     }
   }
 
-  Write-Step 'Full changelog: https://github.com/LeoFalco/theo/commits/master'
+  Write-Step 'Full changelog: https://github.com/LeoFalco/theo/commits/main'
 }
 
 Write-Step 'Installing theo...'
@@ -65,11 +65,19 @@ if (-not (Test-Path $installDir)) {
   # ~/.theo may be a development checkout: never move a branch or discard edits
   $dirty = git -C $installDir status --porcelain --untracked-files=no
   $branch = git -C $installDir rev-parse --abbrev-ref HEAD
-  if ($dirty -or $branch -ne 'master') {
-    throw "$installDir has uncommitted changes or is not on the master branch, not updating. Commit or stash the changes, run 'git -C $installDir checkout master' and try again."
+  # the default branch was renamed: move clones still on master, --ff-only below protects local commits
+  if ($branch -eq 'master') {
+    git -C $installDir branch -m master main
+    if ($LASTEXITCODE -eq 0) {
+      git -C $installDir config branch.main.merge refs/heads/main
+      $branch = 'main'
+    }
   }
-  git -C $installDir pull --ff-only --quiet origin master
-  if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward $installDir to origin/master, not updating." }
+  if ($dirty -or $branch -ne 'main') {
+    throw "$installDir has uncommitted changes or is not on the main branch, not updating. Commit or stash the changes, run 'git -C $installDir checkout main' and try again."
+  }
+  git -C $installDir pull --ff-only --quiet origin main
+  if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward $installDir to origin/main, not updating." }
 }
 
 if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {

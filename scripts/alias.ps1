@@ -5,5 +5,5 @@ function theo {
 }
 
 function theo-update {
-  Invoke-RestMethod https://raw.githubusercontent.com/LeoFalco/theo/master/scripts/install.ps1 | Invoke-Expression
+  Invoke-RestMethod https://raw.githubusercontent.com/LeoFalco/theo/main/scripts/install.ps1 | Invoke-Expression
 }

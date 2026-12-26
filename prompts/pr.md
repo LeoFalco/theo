@@ -10,7 +10,7 @@ description: Git workflow specialist. Adds, commits, creates branch, and opens P
 
 1. **Exploração de Estado (Deep Inspection)**:
 * Execute `git status` para mapear arquivos modificados, novos e deletados.
-* Execute `git diff HEAD` (para alterações já commitadas localmente) e `git diff` (para alterações em *unstaged*). Caso o objetivo seja comparar com o upstream, use `git diff origin/master...HEAD`.
+* Execute `git diff HEAD` (para alterações já commitadas localmente) e `git diff` (para alterações em *unstaged*). Caso o objetivo seja comparar com o upstream, use `git diff origin/HEAD...HEAD`.
 * **Meta-Análise**: Identifique o propósito técnico das alterações (ex: correção de bug, nova funcionalidade, refatoração ou atualização de dependências).
 
 
