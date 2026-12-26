@@ -40,11 +40,11 @@ export async function listWorkTrees () {
  * @param {WorkTree[]} workTrees
  */
 export function removableWorkTrees (workTrees) {
-  if (!workTrees.some((workTree) => workTree.isCurrent)) {
+  if (!workTrees.some(workTree => workTree.isCurrent)) {
     warn('Não foi possível identificar a worktree atual — nenhuma worktree será removida')
     return []
   }
-  return workTrees.filter((workTree) => !workTree.isMain && !workTree.isCurrent)
+  return workTrees.filter(workTree => !workTree.isMain && !workTree.isCurrent)
 }
 
 /** @param {WorkTree} workTree */

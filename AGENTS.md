@@ -60,7 +60,7 @@ Tests check behavior through the exported functions. `test/helpers/repo.js` crea
 
 ## Code Style
 
-ESLint with `@stylistic` — no semicolons, 2-space indentation, single quotes. Run `bun run lint:fix` before committing.
+ESLint with `@stylistic` — no semicolons, 2-space indentation, single quotes. The husky `pre-commit` hook runs ESLint with `--fix` on the staged files (`lint-staged` in `package.json`); it does not see the files that import them, so CI still lints everything.
 
 ## Cross-Platform
 

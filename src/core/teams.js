@@ -29,7 +29,7 @@ export async function promptTeam (requested, remoteInfo) {
   const teams = await source.listTeams()
   if (teams.length === 0) {
     console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
-    teams.push(...Object.keys(TEAMS).map((name) => ({ name })))
+    teams.push(...Object.keys(TEAMS).map(name => ({ name })))
   } else {
     teams.sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -62,7 +62,7 @@ async function selectTeam (teams) {
     type: 'select',
     message: 'Por favor selecione o time que deseja analisar',
     name: 'team',
-    choices: teams.map((candidate) => ({ name: candidate.name, value: candidate }))
+    choices: teams.map(candidate => ({ name: candidate.name, value: candidate }))
   }])
   return team
 }

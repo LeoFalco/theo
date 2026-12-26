@@ -30,15 +30,12 @@ test('should never run more tasks than the concurrency limit at once', async () 
 })
 
 test('should resolve to an empty array when there is nothing to map', async () => {
-  assert.deepEqual(await mapWithConcurrency([], 3, async () => 'never'), [])
+  assert.deepEqual(await mapWithConcurrency([], 3, () => Promise.resolve('never')), [])
 })
 
 test('should reject when a task rejects', async () => {
   await assert.rejects(
-    () => mapWithConcurrency([1, 2], 2, async (item) => {
-      if (item === 2) throw new Error('boom')
-      return item
-    }),
+    () => mapWithConcurrency([1, 2], 2, item => item === 2 ? Promise.reject(new Error('boom')) : Promise.resolve(item)),
     /boom/
   )
 })

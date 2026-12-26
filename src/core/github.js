@@ -49,7 +49,7 @@ export async function searchTeamPullRequests ({ members, qualifiers, selection }
   console.log(`Total: ${pulls.length} pull requests encontrados para o time.`)
 
   // the author of a deleted account is null
-  return pulls.map((pull) => ({ ...pull, author: { login: pull.author?.login, name: pull.author?.name } }))
+  return pulls.map(pull => ({ ...pull, author: { login: pull.author?.login, name: pull.author?.name } }))
 }
 
 /** What `summarizeChecks` reads of a pull request. */
@@ -123,8 +123,8 @@ export function summarizeChecks (pull) {
   const checks = withoutSupersededRuns(contexts).filter(({ name }) => name !== IGNORED_CHECK)
   const outcomeOf = (/** @type {Check} */ { conclusion, state }) => conclusion ?? state ?? null
 
-  const unfinished = checks.filter((check) => !PASSED.includes(outcomeOf(check)))
-  const failed = unfinished.filter((check) => !RUNNING.includes(outcomeOf(check)))
+  const unfinished = checks.filter(check => !PASSED.includes(outcomeOf(check)))
+  const failed = unfinished.filter(check => !RUNNING.includes(outcomeOf(check)))
 
   if (checks.length === 0) return { status: 'none', failed }
   if (unfinished.length === 0) return { status: 'approved', failed }
@@ -140,7 +140,7 @@ export async function listPullRequests (limit) {
   /** @type {Array<{ number: number, state: string, isDraft: boolean, headRefName: string, headRefOid: string, url: string, isCrossRepository: boolean }>} */
   const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(limit), '--json', 'number,state,isDraft,headRefName,headRefOid,url,isCrossRepository'], { json: true, log: 'none' })
 
-  return pulls.map((pull) => ({
+  return pulls.map(pull => ({
     branch: pull.headRefName,
     headSha: pull.headRefOid,
     fromFork: pull.isCrossRepository,

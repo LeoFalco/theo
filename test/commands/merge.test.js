@@ -27,10 +27,10 @@ function fakeForge (mergeSucceeds, { localHead = 'aaa', branch = 'feat' } = {}) 
     return ''
   })
 }
-const linesOf = (/** @type {string} */ prefix) => spawn.calls.map((command) => command.join(' ')).filter((line) => line.startsWith(prefix))
+const linesOf = (/** @type {string} */ prefix) => spawn.calls.map(command => command.join(' ')).filter(line => line.startsWith(prefix))
 
 test('falls back from the normal to the auto merge, never to the admin one', async () => {
-  fakeForge((command) => command.includes('--auto'))
+  fakeForge(command => command.includes('--auto'))
   await merge(options)
 
   assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash --delete-branch', 'gh pr merge --auto --squash --delete-branch'])

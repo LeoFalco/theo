@@ -51,13 +51,13 @@ export async function action (options) {
 
   console.log('')
   console.log(table([
-    ['Branch', (row) => row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`],
-    ['Último commit', (row) => truncate(row.subject, SUBJECT_LIMIT)],
-    ['Autor', (row) => cyan(row.author)],
-    ['Quando', (row) => dim(formatAge(row.date, now))],
+    ['Branch', row => row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`],
+    ['Último commit', row => truncate(row.subject, SUBJECT_LIMIT)],
+    ['Autor', row => cyan(row.author)],
+    ['Quando', row => dim(formatAge(row.date, now))],
     ['Remoto', formatRemote],
-    ['PR', (row) => row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-')],
-    ['Worktree', (row) => row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')]
+    ['PR', row => row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-')],
+    ['Worktree', row => row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')]
   ], rows))
   console.log('')
   console.log(dim(`${rows.length} branch(es)`))

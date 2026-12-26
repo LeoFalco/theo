@@ -44,7 +44,7 @@ export async function clean (options) {
   const defaultBranch = await resolveDefaultBranch()
   const baseBranch = options.baseBranch || (await resolveRef('refs/remotes/origin/develop') ? 'develop' : defaultBranch)
   /** @type {IsProtected} */
-  const isProtected = (branch) => branch === baseBranch || isSharedBranch(branch, defaultBranch)
+  const isProtected = branch => branch === baseBranch || isSharedBranch(branch, defaultBranch)
 
   const isMine = await ownAuthorFilter()
   const workTrees = await listWorkTrees()
@@ -56,7 +56,7 @@ export async function clean (options) {
   const mergeStateOfRef = await mergeStateAgainst(baseBranch)
   // só o nome apontaria para uma tag homônima, e a branch seria deletada pelo estado da tag
   const mergeStateOf = (/** @type {string} */ branch) => mergeStateOfRef(`refs/heads/${branch}`)
-  const branches = await mapWithConcurrency(await listCandidates({ isProtected, workTrees }), GIT_CONCURRENCY, async (branch) => ({ ...branch, merge: await mergeStateOf(branch.name) }))
+  const branches = await mapWithConcurrency(await listCandidates({ isProtected, workTrees }), GIT_CONCURRENCY, async branch => ({ ...branch, merge: await mergeStateOf(branch.name) }))
   const plan = { ...planBranches({ branches, baseBranch, isMine }), worktrees: removableWorkTrees(workTrees) }
 
   if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
@@ -72,7 +72,7 @@ export async function clean (options) {
   const skipped = await rebaseAndPush(plan.rebase, baseBranch)
 
   // a base pode estar em uso na worktree principal
-  if (!workTrees.some((workTree) => workTree.isCurrent && !workTree.isMain)) {
+  if (!workTrees.some(workTree => workTree.isCurrent && !workTree.isMain)) {
     await $(['git', 'checkout', baseBranch])
   }
 
@@ -94,7 +94,7 @@ export async function clean (options) {
  * @param {{ isProtected: IsProtected, workTrees: WorkTree[] }} params
  */
 async function listCandidates ({ isProtected, workTrees }) {
-  const elsewhere = workTrees.filter((workTree) => !workTree.isCurrent).map((workTree) => workTree.branch)
+  const elsewhere = workTrees.filter(workTree => !workTree.isCurrent).map(workTree => workTree.branch)
   return (await listLocalBranches()).filter(({ name }) => !isProtected(name) && !elsewhere.includes(name))
 }
 
@@ -147,7 +147,7 @@ async function rebaseAndPush (items, baseBranch) {
   if (toPush.length === 0) return skipped
 
   // Lease: entre o fetch e a confirmação alguém pode ter feito push, e esse trabalho não pode ser sobrescrito.
-  const rejected = await forcePushBranches(new Map(toPush.map((item) => [item.name, item.remoteSha])))
+  const rejected = await forcePushBranches(new Map(toPush.map(item => [item.name, item.remoteSha])))
   for (const { name, push } of toPush) {
     if (rejected.has(name)) warn(`${name}: rebaseada em ${baseBranch}, mas o push falhou: ${rejected.get(name)}`)
     else info(`${name}: rebaseada em ${baseBranch} e ${push.pushed}`)

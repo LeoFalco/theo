@@ -19,7 +19,7 @@ export async function fetchMergedPulls ({ members, from, to }) {
     selection: 'url title mergedAt baseRefName repository { name }'
   })
 
-  return pulls.map((pull) => ({
+  return pulls.map(pull => ({
     url: pull.url,
     title: pull.title,
     author: pull.author,
@@ -38,9 +38,9 @@ export async function watchPublish (pulls) {
   console.log('')
 
   const owner = requireGithubOrg()
-  const watched = [...new Map(pulls.toReversed().map((pull) => [pull.repository, pull])).values()]
+  const watched = [...new Map(pulls.toReversed().map(pull => [pull.repository, pull])).values()]
     .sort((a, b) => a.repository.localeCompare(b.repository))
-    .map((pull) => ({ ...pull, isPublishing: true, status: undefined, conclusion: undefined, jobUrl: undefined }))
+    .map(pull => ({ ...pull, isPublishing: true, status: undefined, conclusion: undefined, jobUrl: undefined }))
 
   console.log('Repositórios alterados:')
   for (const { repository } of watched) {
@@ -64,7 +64,7 @@ export async function watchPublish (pulls) {
       console.log([coloredStatus(pull.status), coloredConclusion(pull.conclusion)].join(' '), pull.url, pull.jobUrl)
     }
 
-    if (watched.every((pull) => !pull.isPublishing)) {
+    if (watched.every(pull => !pull.isPublishing)) {
       console.log('')
       console.log(new Date().toISOString(), 'All jobs are completed!')
       console.log('')
@@ -90,7 +90,7 @@ export async function watchPublish (pulls) {
 async function latestWorkflowRun ({ owner, repo, branch }) {
   const { data } = await getOctokit().rest.actions.listWorkflowRunsForRepo({ owner, repo, branch, per_page: 2, page: 1 })
   // fieldney@ commits the version bump after each deploy, its run is not the deploy of the merge
-  return data.workflow_runs.find((run) => !run.head_commit?.committer?.email?.startsWith('fieldney@'))
+  return data.workflow_runs.find(run => !run.head_commit?.committer?.email?.startsWith('fieldney@'))
 }
 
 /** @param {string | undefined} status */

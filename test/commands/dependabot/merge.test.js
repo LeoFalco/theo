@@ -23,7 +23,7 @@ test('the approval and the merge are pinned to the commit whose CI was read', as
   }
   fakeSpawn(() => 'git@github.com:LeoFalco/theo.git')
   spyOn(getOctokit().graphql, 'paginate').mockResolvedValue({ search: { nodes: [pull] } })
-  spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (async ([{ choices }]) => ({ selected: [choices[0].value] })))
+  spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (([{ choices }]) => ({ selected: [choices[0].value] })))
 
   /** @type {any[]} */
   const sent = []

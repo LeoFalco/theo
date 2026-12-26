@@ -48,7 +48,7 @@ async function action () {
     return
   }
 
-  const rows = await mapWithConcurrency(mergeableRepos, 8, (row) => withVulnerabilities(org, row))
+  const rows = await mapWithConcurrency(mergeableRepos, 8, row => withVulnerabilities(org, row))
   rows.sort(bySeverityDesc)
 
   printTable(rows)
@@ -56,7 +56,7 @@ async function action () {
   const totals = sumTotals(rows)
   printSummary(totals, await readPreviousTotals())
 
-  if (rows.some((row) => row.failed)) {
+  if (rows.some(row => row.failed)) {
     console.log('')
     console.log(chalk.dim('Snapshot nao atualizado: alguma consulta ao Dependabot falhou.'))
     return
@@ -93,7 +93,7 @@ async function fetchMergeableRepos (org) {
 
   return repos
     .filter(({ owner }) => owner.login.toLowerCase() === org.toLowerCase())
-    .map(({ name, permissions }) => ({ repo: name, permission: MERGE_PERMISSIONS.find((permission) => permissions[permission]) ?? '' }))
+    .map(({ name, permissions }) => ({ repo: name, permission: MERGE_PERMISSIONS.find(permission => permissions[permission]) ?? '' }))
     .filter(({ permission }) => permission)
     .sort((a, b) => a.repo.localeCompare(b.repo))
 }
@@ -194,7 +194,7 @@ async function countVulnerabilities (org, repo) {
 
   /** @type {Array<{ security_advisory: { severity: string } }>} */
   const alerts = JSON.parse(result.stdout)
-  const count = (/** @type {string} */ severity) => alerts.filter((alert) => alert.security_advisory.severity === severity).length
+  const count = (/** @type {string} */ severity) => alerts.filter(alert => alert.security_advisory.severity === severity).length
   return { counts: { total: alerts.length, ...bySeverity(count) }, failed: false }
 }
 
@@ -219,8 +219,8 @@ function formatVulnerabilities ({ permission, counts }) {
 function printTable (rows) {
   console.log('')
   console.log(table([
-    ['Repo', (row) => row.repo],
-    ['Permissão', (row) => row.permission],
+    ['Repo', row => row.repo],
+    ['Permissão', row => row.permission],
     ['Vulnerabilidades', formatVulnerabilities]
   ], rows))
   console.log('')

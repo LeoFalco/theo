@@ -60,10 +60,10 @@ function azureHint ({ exitCode, stderr }) {
 }
 
 /** @param {RemoteInfo} remoteInfo */
-const inOrganization = (remoteInfo) => ['--org', String(remoteInfo.organizationUrl)]
+const inOrganization = remoteInfo => ['--org', String(remoteInfo.organizationUrl)]
 
 /** @param {RemoteInfo} remoteInfo */
-const inProject = (remoteInfo) => [...inOrganization(remoteInfo), '--project', String(remoteInfo.project)]
+const inProject = remoteInfo => [...inOrganization(remoteInfo), '--project', String(remoteInfo.project)]
 
 /**
  * The `--query` projection of the given fields. Every pull request query goes through it: without
@@ -71,7 +71,7 @@ const inProject = (remoteInfo) => [...inOrganization(remoteInfo), '--project', S
  * @param {string[]} fields
  */
 function project (fields) {
-  return `{${fields.map((field) => `${field}:${field}`).join(',')}}`
+  return `{${fields.map(field => `${field}:${field}`).join(',')}}`
 }
 
 /**
@@ -170,7 +170,7 @@ export function withPolicyEvaluations (remoteInfo, pullRequests, onProgress) {
 export async function withLabels (remoteInfo, pullRequests) {
   if (Array.isArray(pullRequests[0]?.labels)) return pullRequests
 
-  return mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
+  return await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
     const { labels } = await az(showCommand(remoteInfo, pullRequest.pullRequestId, ['labels']), { fallback: {} })
     return { ...pullRequest, labels: labels || [] }
   })
@@ -270,7 +270,7 @@ export function pullRequestAuthor (createdBy = {}) {
  * @returns {(pullRequest: AzurePullRequest) => boolean} whether a member created the pull request
  */
 export function createdByTeam (members) {
-  const team = new Set(members.map((member) => member.toLowerCase()))
+  const team = new Set(members.map(member => member.toLowerCase()))
   return ({ createdBy }) => {
     const { login, name } = pullRequestAuthor(createdBy)
     return team.size === 0 || team.has(String(login).toLowerCase()) || team.has(String(name).toLowerCase())

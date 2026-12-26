@@ -1,27 +1,21 @@
 import js from '@eslint/js'
 import stylistic from '@stylistic/eslint-plugin'
+import { defineConfig } from 'eslint/config'
+import { flatConfigs } from 'eslint-plugin-import-x'
 import globals from 'globals'
-import pluginImport from 'eslint-plugin-import-x'
 
-export default [
+export default defineConfig(
   js.configs.recommended,
-  stylistic.configs.customize({
-    indent: 2,
-    quotes: 'single',
-    semi: false,
-    commaDangle: 'never',
-    braceStyle: '1tbs',
-    arrowParens: false
-  }),
-  { languageOptions: { globals: { ...globals.node, Bun: 'readonly' } } },
-  pluginImport.flatConfigs.recommended,
+  stylistic.configs.customize({ commaDangle: 'never', braceStyle: '1tbs', arrowParens: false }),
+  flatConfigs.recommended,
   {
+    languageOptions: { globals: { ...globals.node, Bun: 'readonly' } },
     rules: {
       '@stylistic/space-before-function-paren': ['error', 'always'],
-      '@stylistic/arrow-parens': 'off',
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
-      'import-x/no-unresolved': 'off',
-      'import-x/no-named-as-default-member': 'off'
+      'prefer-template': 'error',
+      'require-await': 'error',
+      'import-x/no-unresolved': ['error', { ignore: ['^bun(:|$)'] }]
     }
   }
-]
+)

@@ -87,7 +87,7 @@ export async function action (options) {
 
   await $(['git', 'worktree', 'prune'])
 
-  const current = workTrees.find((workTree) => workTree.isCurrent)
+  const current = workTrees.find(workTree => workTree.isCurrent)
   if (current && !current.isMain) {
     warn(`O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`)
   }

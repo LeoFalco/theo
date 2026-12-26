@@ -98,16 +98,16 @@ test('reads every page and queries the policies only of the pull requests of the
   const pulls = await fetchFrom([{ ...pullRequest, pullRequestId: 1 }, ...outsiders, { ...pullRequest, pullRequestId: 2 }])
 
   const policyIds = spawn.calls
-    .filter((command) => command.includes('policy'))
-    .map((command) => command[command.indexOf('--id') + 1])
+    .filter(command => command.includes('policy'))
+    .map(command => command[command.indexOf('--id') + 1])
 
   assert.deepEqual(policyIds, ['1', '2'])
-  assert.deepEqual(pulls.map((pull) => pull.url.split('/').pop()), ['1', '2'])
+  assert.deepEqual(pulls.map(pull => pull.url.split('/').pop()), ['1', '2'])
 })
 
 test('the listing passes --query, without it az drops every non-ascii character', async () => {
   await fetchOne({})
-  assert.ok(spawn.calls.filter((command) => !command.includes('policy')).every((command) => command.includes('--query')))
+  assert.ok(spawn.calls.filter(command => !command.includes('policy')).every(command => command.includes('--query')))
 })
 
 test('a missing az is reported with how to install it', async () => {
