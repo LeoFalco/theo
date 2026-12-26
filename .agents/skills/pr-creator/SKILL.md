@@ -15,7 +15,7 @@ repository's standards.
 Follow these steps to create a Pull Request:
 
 1. **Branch Management**: **CRITICAL:** Ensure you are NOT working on the
-    default branch. Do not assume it is `main` — this repository uses `master`.
+    default branch. Do not assume its name.
     - Resolve it instead of hardcoding it:
 
       ```bash

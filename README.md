@@ -14,13 +14,13 @@ Kit com ferramentas e scripts para fluxos de trabalho de desenvolvedores
 ### Linux e macOS
 
   ```sh
-  curl https://raw.githubusercontent.com/LeoFalco/theo/master/scripts/install.sh -s | sh
+  curl https://raw.githubusercontent.com/LeoFalco/theo/main/scripts/install.sh -s | sh
   ```
 
 ### Windows (PowerShell)
 
   ```powershell
-  irm https://raw.githubusercontent.com/LeoFalco/theo/master/scripts/install.ps1 | iex
+  irm https://raw.githubusercontent.com/LeoFalco/theo/main/scripts/install.ps1 | iex
   ```
 
 Reinicie o terminal ao final da instalação.

@@ -5,5 +5,5 @@ end
 
 
 function theo-update
-  curl https://raw.githubusercontent.com/LeoFalco/theo/master/scripts/install.sh -s | sh
+  curl https://raw.githubusercontent.com/LeoFalco/theo/main/scripts/install.sh -s | sh
 end
