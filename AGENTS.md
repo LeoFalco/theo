@@ -9,7 +9,7 @@ This file provides guidance to AI coding agents (Claude Code, Codex) when workin
 ## Commands
 
 ```bash
-bun test                    # Run all tests (bun:test)
+bun run test                # Run all tests (bun:test), with the timeout the git ones need on Windows
 bun test test/path/file.test.js  # Run a single test file
 bun run lint                # Lint with ESLint
 bun run lint:fix            # Auto-fix lint issues

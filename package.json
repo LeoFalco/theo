@@ -9,7 +9,7 @@
   },
   "scripts": {
     "prepare": "bun --bun husky || true",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "lint": "bun --bun eslint . --max-warnings 0",
     "lint:fix": "bun --bun eslint . --fix --max-warnings 0",
     "updates:check": "bun outdated",

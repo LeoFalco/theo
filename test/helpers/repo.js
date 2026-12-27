@@ -3,10 +3,6 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setDefaultTimeout } from 'bun:test'
-
-// every step is a git process, slow to start on Windows
-setDefaultTimeout(30_000)
 
 /**
  * A git repository with one commit pushed to a bare `origin`, set as the current directory.
