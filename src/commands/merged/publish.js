@@ -6,16 +6,16 @@ import { getOctokit } from '../../core/octokit.js'
 
 /**
  * Follows the deploy workflow of every repository that got a merge, until all of them finish.
- * @param {Array<{ repository: string, baseRefName: string, url: string }>} pulls
+ * @param {Array<{ repository: string, baseRefName: string, url: string }>} pulls - oldest first
  */
 export async function watchPublish (pulls) {
   console.log('Iniciando pooling de publicação')
   console.log('')
 
   const owner = requireGithubOrg()
-  const watched = [...new Map(pulls.toReversed().map(pull => [pull.repository, pull])).values()]
+  const watched = [...Map.groupBy(pulls, pull => pull.repository).values()]
+    .map(([oldest]) => ({ ...oldest, isPublishing: true, run: undefined }))
     .sort((a, b) => a.repository.localeCompare(b.repository))
-    .map(pull => ({ ...pull, isPublishing: true, status: undefined, conclusion: undefined, jobUrl: undefined }))
 
   console.log('Repositórios alterados:')
   for (const { repository } of watched) {
@@ -29,14 +29,11 @@ export async function watchPublish (pulls) {
   while (true) {
     for (const pull of watched) {
       if (pull.isPublishing) {
-        const run = await latestWorkflowRun({ owner, repo: pull.repository, branch: pull.baseRefName })
-        pull.isPublishing = run ? run.status !== 'completed' : false
-        pull.status = run?.status
-        pull.conclusion = run?.conclusion
-        pull.jobUrl = run?.html_url
+        pull.run = await latestWorkflowRun({ owner, repo: pull.repository, branch: pull.baseRefName })
+        pull.isPublishing = pull.run !== undefined && pull.run.status !== 'completed'
       }
 
-      console.log([coloredStatus(pull.status), coloredConclusion(pull.conclusion)].join(' '), pull.url, pull.jobUrl)
+      console.log([coloredStatus(pull.run?.status), coloredConclusion(pull.run?.conclusion)].join(' '), pull.url, pull.run?.html_url)
     }
 
     if (watched.every(pull => !pull.isPublishing)) {

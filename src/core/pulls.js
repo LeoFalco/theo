@@ -15,10 +15,9 @@ import { hyperlink, supportsHyperlinks } from '../utils/hyperlink.js'
 /**
  * A fresh pull request counts as one day.
  * @param {string} createdAt - iso date
- * @param {Date | number} [now]
  */
-export function ageInDays (createdAt, now = Date.now()) {
-  return Math.max(differenceInDays(now, parseISO(createdAt)), 1)
+export function ageInDays (createdAt) {
+  return Math.max(differenceInDays(Date.now(), parseISO(createdAt)), 1)
 }
 
 /**

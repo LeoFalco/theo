@@ -141,7 +141,7 @@ export async function mergeAction (options) {
 
   console.log(bold(`\nProcessing ${selected.length} PR(s)...\n`))
 
-  const summary = { merged: [], errored: [] }
+  const errored = []
 
   for (const entry of selected) {
     const spinner = ora({ text: `${entry.repo}#${entry.pr} — approving and merging` }).start()
@@ -149,20 +149,19 @@ export async function mergeAction (options) {
       await approvePr(owner, entry.repo, entry.pr, entry.headRefOid)
       await mergePr(owner, entry.repo, entry.pr, entry.headRefOid)
       spinner.succeed(`${entry.repo}#${entry.pr} — approved and merged`)
-      summary.merged.push(entry)
     } catch (err) {
       spinner.fail(`${entry.repo}#${entry.pr} — ${err.message}`)
-      summary.errored.push({ ...entry, error: err.message })
+      errored.push({ ...entry, error: err.message })
     }
   }
 
   console.log(bold('\n═══ Summary ═══\n'))
-  console.log(green(`  Merged:   ${summary.merged.length}`))
-  console.log(red(`  Errors:   ${summary.errored.length}`))
+  console.log(green(`  Merged:   ${selected.length - errored.length}`))
+  console.log(red(`  Errors:   ${errored.length}`))
 
-  if (summary.errored.length > 0) {
+  if (errored.length > 0) {
     console.log(bold('\nErrors:'))
-    for (const e of summary.errored) {
+    for (const e of errored) {
       console.log(red(`  ${e.repo}#${e.pr} — ${e.error}`))
     }
   }

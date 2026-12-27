@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, test } from 'bun:test'
+import { afterEach, mock, test } from 'bun:test'
 import { fetchOpenedPulls } from '../../../src/commands/opened/azure.js'
 import { fakeSpawn } from '../../helpers/spawn.js'
 
@@ -29,7 +29,7 @@ const pullRequest = {
 
 /** @type {ReturnType<typeof fakeSpawn>} */
 let spawn
-afterEach(() => spawn.restore())
+afterEach(() => mock.restore())
 
 /**
  * @param {Array<Record<string, any>>} pullRequests - served in pages, like az does

@@ -6,6 +6,7 @@ import { spyOn } from 'bun:test'
 /**
  * Replaces the processes theo starts: `respond` gets `[tool, ...args]` and returns the outcome, a
  * string being the stdout of a success and undefined running the process for real.
+ * `mock.restore()` undoes it.
  * @param {(command: string[]) => string | undefined | { exitCode: number, stderr?: string }} respond
  */
 export function fakeSpawn (respond) {
@@ -14,7 +15,7 @@ export function fakeSpawn (respond) {
 
   const spawn = Bun.spawn
 
-  const spy = spyOn(Bun, 'spawn').mockImplementation(/** @type {any} */ (([file, ...args], options) => {
+  spyOn(Bun, 'spawn').mockImplementation(/** @type {any} */ (([file, ...args], options) => {
     const command = [basename(file).replace(/\.\w+$/, ''), ...args]
     calls.push(command)
     const response = respond(command)
@@ -25,5 +26,5 @@ export function fakeSpawn (respond) {
     return { exited: Promise.resolve(exitCode), stdout: new Response(stdout).body, stderr: new Response(stderr).body }
   }))
 
-  return { calls, restore: () => spy.mockRestore() }
+  return { calls }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, test } from 'bun:test'
+import { afterEach, beforeEach, mock, test } from 'bun:test'
 import { action as homolog } from '../../src/commands/homolog/index.js'
 import { createRepo } from '../helpers/repo.js'
 import { fakeSpawn } from '../helpers/spawn.js'
@@ -14,7 +14,10 @@ let repo
 beforeEach(() => {
   repo = createRepo()
 })
-afterEach(() => repo.cleanup())
+afterEach(() => {
+  mock.restore()
+  repo.cleanup()
+})
 
 test('should abort a conflicting rebase of homolog and return to the initial branch', async () => {
   repo.git('checkout', '-b', 'homolog')
@@ -77,14 +80,10 @@ test('does not overwrite a homolog pushed while it was being rebuilt', async () 
   colleague('commit', '--allow-empty', '-m', 'theirs')
   repo.git('checkout', '-b', 'feat')
   repo.commit('a.txt')
-  const { restore } = fakeSpawn((command) => {
+  fakeSpawn((command) => {
     if (command[1] === 'push') colleague('push', 'origin', 'HEAD:homolog')
     return undefined
   })
-  try {
-    await assert.rejects(homolog(), /Someone else pushed homolog/)
-  } finally {
-    restore()
-  }
+  await assert.rejects(homolog(), /Someone else pushed homolog/)
   assert.equal(repo.remoteGit('log', '-1', '--format=%s', 'homolog'), 'theirs')
 })

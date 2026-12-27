@@ -50,15 +50,32 @@ async function action (options) {
   render({ pulls, currentUser })
 }
 
-const mark = (/** @type {boolean} */ ok) => ok ? chalk.green('✓') : chalk.red('✕')
-
-const readyCell = (/** @type {OpenedPull} */ pull) => mark(pull.ready)
-const mergeableCell = (/** @type {OpenedPull} */ pull) => mark(pull.mergeable)
 const checksPassed = (/** @type {OpenedPull} */ { ci }) => ci === 'approved' || ci === 'none'
-const approvedCell = (/** @type {OpenedPull} */ pull) => mark(pull.approved)
-const notRejectedCell = (/** @type {OpenedPull} */ pull) => mark(pull.notRejected)
-const checksCell = (/** @type {OpenedPull} */ pull) => mark(checksPassed(pull))
-const qualityCell = (/** @type {OpenedPull} */ pull) => pull.quality === undefined ? chalk.dim('—') : mark(pull.quality)
+
+/**
+ * What a pull request needs to be published: one column per gate, on both tables.
+ * @type {Array<{ header: string, shortHeader: string, passed: (pull: OpenedPull) => boolean | undefined }>}
+ */
+const GATES = [
+  { header: 'Draft', shortHeader: 'Draft', passed: pull => pull.ready },
+  { header: 'Mergeable', shortHeader: 'Merge', passed: pull => pull.mergeable },
+  { header: 'Checks', shortHeader: 'Check', passed: checksPassed },
+  { header: 'Review', shortHeader: 'Review', passed: pull => pull.approved },
+  { header: 'Approved', shortHeader: 'Approve', passed: pull => pull.notRejected },
+  { header: 'Quality', shortHeader: 'Qa', passed: pull => pull.quality }
+]
+
+/**
+ * @param {'header' | 'shortHeader'} header
+ * @returns {Array<[string, (pull: OpenedPull) => string]>}
+ */
+const gateColumns = header => GATES.map(gate => [gate[header], pull => mark(gate.passed(pull))])
+
+/** @param {boolean | undefined} passed - undefined when the forge does not have the gate */
+function mark (passed) {
+  if (passed === undefined) return chalk.dim('—')
+  return passed ? chalk.green('✓') : chalk.red('✕')
+}
 
 /**
  * @param {Object} params
@@ -79,12 +96,7 @@ function render ({ pulls, currentUser }) {
     ['Title', pull => truncate(pull.title, 63)],
     ['Author', pull => authorLabel(pull.author)],
     ['Age', pull => `${pull.age}d`],
-    ['Draft', readyCell],
-    ['Mergeable', mergeableCell],
-    ['Checks', checksCell],
-    ['Review', approvedCell],
-    ['Approved', notRejectedCell],
-    ['Quality', qualityCell]
+    ...gateColumns('header')
   ], byAuthorAndAge))
 
   // github logins and azure e-mails are both case-insensitive
@@ -97,12 +109,7 @@ function render ({ pulls, currentUser }) {
   console.log(table([
     ['Url', pull => pull.url],
     ['Title', pull => pull.title],
-    ['Draft', readyCell],
-    ['Merge', mergeableCell],
-    ['Check', checksCell],
-    ['Review', approvedCell],
-    ['Approve', notRejectedCell],
-    ['Qa', qualityCell]
+    ...gateColumns('shortHeader')
   ], myPulls))
 
   console.log('')

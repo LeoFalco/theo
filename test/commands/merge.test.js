@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, beforeEach, test } from 'bun:test'
+import { afterEach, beforeEach, mock, test } from 'bun:test'
 import { action as merge } from '../../src/commands/merge/index.js'
 import { createRepo } from '../helpers/repo.js'
 import { fakeSpawn } from '../helpers/spawn.js'
@@ -17,7 +17,7 @@ beforeEach(() => {
   repo.git('branch', '--set-upstream-to', 'origin/main')
 })
 afterEach(() => {
-  spawn.restore()
+  mock.restore()
   repo.cleanup()
 })
 

@@ -42,7 +42,6 @@ export function createRepo (defaultBranch = 'main') {
   gitAt(root)('init', '-b', defaultBranch, dir)
   configure(git)
 
-  /** Writes and commits a file. */
   const commit = (/** @type {string} */ file, content = file) => {
     writeFileSync(join(dir, file), content)
     git('add', file)
