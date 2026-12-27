@@ -53,6 +53,8 @@ const approvals = () => spawn.calls.filter(command => command.includes('set-vote
 test('approve accepts the number with a leading # and a repository name in another case', async () => {
   await approveAction({ id: ' #7 ', branch: undefined })
   assert.deepEqual(approvals(), ['7'])
+  const vote = spawn.calls.find(command => command.includes('set-vote')) ?? []
+  assert.equal(vote[vote.indexOf('--vote') + 1], 'approve')
 })
 
 test('approve refuses a number that belongs to another repository', async () => {
@@ -78,6 +80,7 @@ test('view by number links to the repository of the pull request, not to the cur
 test('view --json prints one pull request by number and the list by branch, active first', async () => {
   const options = { web: false, json: true, status: 'all' }
   await viewAction({ ...options, id: '7', branch: undefined })
+  pullRequests = [fromAna, pullRequest]
   await viewAction({ ...options, id: undefined, branch: 'feat' })
 
   const [byNumber, byBranch] = output.map(text => JSON.parse(text))

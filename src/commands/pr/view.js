@@ -91,9 +91,7 @@ export async function viewAction (options) {
 }
 
 /**
- * Delegates to the GitHub CLI, which already knows how to render a pull request and accepts
- * either a branch name or a pull request number as its target.
- * @param {string} target
+ * @param {string} target - branch or pull request number, gh accepts both
  * @param {{ web?: boolean, json?: boolean }} options
  */
 async function viewGithubPullRequest (target, options) {

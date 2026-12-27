@@ -9,7 +9,6 @@ import { warn } from './log.js'
 /** @type {{ log: 'none' }} */
 const QUIET = { log: 'none' }
 
-/** How many git processes run at once. */
 export const GIT_CONCURRENCY = 8
 
 /**
@@ -83,6 +82,19 @@ export async function ownAuthorFilter () {
   return email => me !== '' && email === me
 }
 
+/**
+ * `git cherry` compares by patch-id, so a commit that got upstream by a squash or a rebase does not count.
+ * @param {string} upstream
+ * @param {string} head
+ * @returns {Promise<string[]>} the commits of `head` whose patch is not on `upstream` yet, oldest first
+ */
+export async function commitsNotIn (upstream, head) {
+  const cherry = await $(['git', 'cherry', upstream, head], QUIET)
+  return cherry.split('\n')
+    .filter((/** @type {string} */ line) => line.startsWith('+ '))
+    .map((/** @type {string} */ line) => line.slice(2))
+}
+
 export async function assertCleanWorkingTree () {
   if (await $(['git', 'status', '--porcelain'], QUIET)) {
     throw new UserError('Repo is dirty, please commit or stash changes before running this script')
@@ -149,8 +161,8 @@ async function rebaseOnRemote (baseBranch, cwd) {
   if (!rebase.success) throw baseUpdateError(baseBranch, rebase.stderr)
 
   // o fork-point descarta os commits que já estiveram no origin e foram removidos de lá
-  const dropped = (await run(['git', 'cherry', local, before], QUIET)).stdout.includes('+ ')
-  if (dropped) warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
+  const dropped = await commitsNotIn(local, before)
+  if (dropped.length > 0) warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
 }
 
 /**

@@ -1,15 +1,17 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, mock, test } from 'bun:test'
-import { fetchOpenedPulls } from '../../../src/commands/opened/github.js'
+import { stripVTControlCharacters } from 'node:util'
+import { afterEach, mock, spyOn, test } from 'bun:test'
+import { action as opened } from '../../../src/commands/opened/index.js'
 import { QUALITY_TEAM } from '../../../src/core/constants.js'
 import { fakeSearch } from '../../helpers/github.js'
+import { fakeSpawn } from '../../helpers/spawn.js'
 
 afterEach(() => mock.restore())
 
 const openPull = {
-  url: 'u',
+  url: 'pull-1',
   title: 't',
   isDraft: false,
   mergeable: 'MERGEABLE',
@@ -21,16 +23,40 @@ const openPull = {
   commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
 }
 
-test('normalizes an open pull request, the quality gate being an approval of the quality team', async () => {
-  await fakeSearch([openPull, { ...openPull, author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }])
-  const [{ age, ...first }, ghost] = await fetchOpenedPulls({ members: ['leo'] })
+/**
+ * @param {Array<Record<string, any>>} pulls
+ * @returns {Promise<(url: string) => string | undefined>} the row of a pull request on the first table
+ */
+async function list (pulls) {
+  /** @type {string[]} */
+  const output = []
+  spyOn(console, 'log').mockImplementation((...args) => {
+    output.push(stripVTControlCharacters(args.join(' ')))
+  })
+  spyOn(globalThis, 'fetch').mockImplementation(/** @type {any} */ (() => Promise.resolve(Response.json({ login: 'leo' }))))
+  await fakeSearch(pulls)
+  fakeSpawn((command) => {
+    if (command.includes('get-url')) return 'git@github.com:contoso/r.git'
+    return command.at(-1)?.endsWith('/members') ? '[{"login":"leo"}]' : '[{"name":"Time","slug":"time"}]'
+  })
 
-  assert.ok(age >= 1)
-  assert.deepEqual(first, { url: 'u', title: 't', author: { login: 'leo', name: 'Leo' }, ready: true, mergeable: true, ci: 'none', approved: true, notRejected: true, quality: true })
-  assert.deepEqual([ghost.approved, ghost.notRejected, ghost.mergeable, ghost.quality], [false, false, false, false])
+  await opened({ team: 'time' })
+  return url => output.join('\n').split('\n').find(line => line.includes(url))
+}
+
+const marks = (/** @type {string | undefined} */ row) => row?.match(/[✓✕—]/g)?.join('')
+
+test('shows the gates of each pull request, the quality one being an approval of the quality team', async () => {
+  const ghost = { ...openPull, url: 'pull-2', author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }
+  const row = await list([openPull, ghost])
+
+  assert.match(row('pull-1') ?? '', /Leo/)
+  assert.equal(marks(row('pull-1')), '✓✓✓✓✓✓')
+  assert.equal(marks(row('pull-2')), '✓✕✓✕✕✕')
 })
 
 test('leaves out the pull requests labeled to wait', async () => {
-  await fakeSearch([{ ...openPull, labels: { nodes: [{ name: 'Wait deploy' }] } }])
-  assert.deepEqual(await fetchOpenedPulls({ members: ['leo'] }), [])
+  const row = await list([openPull, { ...openPull, url: 'pull-2', labels: { nodes: [{ name: 'Wait deploy' }] } }])
+  assert.ok(row('pull-1'))
+  assert.equal(row('pull-2'), undefined)
 })

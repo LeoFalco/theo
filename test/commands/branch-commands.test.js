@@ -19,7 +19,6 @@ beforeEach(() => {
 })
 afterEach(() => repo.cleanup())
 
-/** Moves origin/main ahead of the local one. */
 function advanceMain () {
   const colleague = repo.clone()
   colleague('commit', '--allow-empty', '-m', 'main moved')
@@ -72,12 +71,21 @@ test('a tag named after the branch does not get in the way', async () => {
 
 test('rebase --push updates the base and puts the branch on top of it', async () => {
   repo.commit('a.txt')
+  repo.git('checkout', 'main')
+  repo.commit('unpushed.txt')
+  repo.git('checkout', 'feat')
   advanceMain()
 
-  await rebase({ push: true })
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await rebase({ push: true })
+    assert.deepEqual(warn.mock.calls, [], 'no commit was lost')
+  } finally {
+    warn.mockRestore()
+  }
 
-  assert.equal(repo.git('rev-parse', 'feat~1'), repo.remoteGit('rev-parse', 'main'))
-  assert.equal(repo.git('rev-parse', 'main'), repo.remoteGit('rev-parse', 'main'))
+  assert.equal(repo.git('rev-parse', 'feat~1'), repo.git('rev-parse', 'main'))
+  assert.equal(repo.git('rev-parse', 'main~1'), repo.remoteGit('rev-parse', 'main'))
   assert.equal(repo.remoteGit('rev-parse', 'feat'), repo.git('rev-parse', 'feat'))
 })
 

@@ -1,18 +1,11 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, mock, test } from 'bun:test'
-import { fetchOpenedPulls } from '../../../src/commands/opened/azure.js'
+import { stripVTControlCharacters } from 'node:util'
+import { afterEach, beforeEach, mock, spyOn, test } from 'bun:test'
+import { action as opened } from '../../../src/commands/opened/index.js'
 import { fakeSpawn } from '../../helpers/spawn.js'
 
-/** @type {import('../../../src/core/remote.js').RemoteInfo} */
-const remoteInfo = {
-  provider: 'azure',
-  owner: 'contoso',
-  project: 'Projetos',
-  repository: 'MyRepo',
-  organizationUrl: 'https://dev.azure.com/contoso'
-}
 const leo = { displayName: 'Leo', uniqueName: 'leo@contoso.com' }
 const outsider = { displayName: 'Outsider', uniqueName: 'out@contoso.com' }
 const buildPolicy = (/** @type {string} */ status) => ({ configuration: { type: { displayName: 'Build' } }, status })
@@ -27,92 +20,98 @@ const pullRequest = {
   reviewers: [{ vote: 10 }]
 }
 
-/** @type {ReturnType<typeof fakeSpawn>} */
-let spawn
+/** @type {string[]} */
+let output
+beforeEach(() => {
+  output = []
+  spyOn(console, 'log').mockImplementation((...args) => {
+    output.push(stripVTControlCharacters(args.join(' ')))
+  })
+})
 afterEach(() => mock.restore())
 
 /**
  * @param {Array<Record<string, any>>} pullRequests - served in pages, like az does
  * @param {Array<Record<string, any>>} [policies]
  */
-function fetchFrom (pullRequests, policies = []) {
-  spawn = fakeSpawn((command) => {
+async function list (pullRequests, policies = []) {
+  output = []
+  const spawn = fakeSpawn((command) => {
+    if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
+    if (command.includes('list-member')) return JSON.stringify([leo])
+    if (command.includes('team')) return '[{"name":"Time"}]'
+    if (command.includes('account')) return '"leo@contoso.com"'
     if (command.includes('policy')) return JSON.stringify(policies)
     const option = (/** @type {string} */ name) => Number(command[command.indexOf(name) + 1])
     return JSON.stringify(pullRequests.slice(option('--skip'), option('--skip') + option('--top')))
   })
-  return fetchOpenedPulls({ remoteInfo, members: ['leo@contoso.com'] })
+  await opened({ team: 'time' })
+  return spawn
 }
 
 /**
+ * The row of the first table, whose marks are: draft, mergeable, checks, review, approved, quality.
  * @param {Record<string, any>} overrides
  * @param {Array<Record<string, any>>} [policies]
  */
-const fetchOne = async (overrides, policies) => (await fetchFrom([{ ...pullRequest, ...overrides }], policies))[0]
+async function rowOf (overrides, policies) {
+  await list([{ ...pullRequest, ...overrides }], policies)
+  const text = output.join('\n').split('\n').find(line => line.includes('pullrequest/42')) ?? ''
+  return { text, marks: text.match(/[✓✕—]/g)?.join('') }
+}
 
-test('normalizes an azure pull request into the opened shape', async () => {
-  const { age, ...pull } = await fetchOne({}, [buildPolicy('approved')])
+test('a pull request ready to publish passes every gate, Azure having no quality one', async () => {
+  const { text, marks } = await rowOf({}, [buildPolicy('approved')])
 
-  assert.deepEqual(pull, {
-    url: 'https://dev.azure.com/contoso/Projetos/_git/MyRepo/pullrequest/42',
-    title: 'feat: azure support',
-    author: { login: 'leo@contoso.com', name: 'Leo' },
-    ready: true,
-    mergeable: true,
-    ci: 'approved',
-    approved: true,
-    notRejected: true
-  })
-  assert.ok(age >= 1)
+  assert.match(text, /https:\/\/dev\.azure\.com\/contoso\/Projetos\/_git\/MyRepo\/pullrequest\/42 .*feat: azure support .*Leo /)
+  assert.equal(marks, '✓✓✓✓✓—')
 })
 
-test('drafts are not ready and conflicts are not mergeable', async () => {
-  assert.equal((await fetchOne({ isDraft: true })).ready, false)
-  assert.equal((await fetchOne({ mergeStatus: 'conflicts' })).mergeable, false)
+test('drafts and conflicts fail their gates', async () => {
+  assert.equal((await rowOf({ isDraft: true })).marks, '✕✓✓✓✓—')
+  assert.equal((await rowOf({ mergeStatus: 'conflicts' })).marks, '✓✕✓✓✓—')
 })
 
-test('the ci comes from the build policies alone, the worst one first', async () => {
+test('the checks come from the build policies alone, the worst one first', async () => {
   const reviewersPolicy = { configuration: { type: { displayName: 'Minimum number of reviewers' } }, status: 'rejected' }
 
-  assert.equal((await fetchOne({}, [buildPolicy('approved'), reviewersPolicy])).ci, 'approved')
-  assert.equal((await fetchOne({}, [buildPolicy('queued'), buildPolicy('approved')])).ci, 'running')
-  assert.equal((await fetchOne({}, [buildPolicy('approved'), buildPolicy('queued'), buildPolicy('rejected')])).ci, 'rejected')
-  assert.equal((await fetchOne({}, [buildPolicy('notApplicable'), reviewersPolicy])).ci, 'none')
+  assert.equal((await rowOf({}, [buildPolicy('approved'), reviewersPolicy])).marks, '✓✓✓✓✓—')
+  assert.equal((await rowOf({}, [buildPolicy('queued'), buildPolicy('approved')])).marks, '✓✓✕✓✓—')
+  assert.equal((await rowOf({}, [buildPolicy('approved'), buildPolicy('rejected')])).marks, '✓✓✕✓✓—')
+  assert.equal((await rowOf({}, [buildPolicy('notApplicable'), reviewersPolicy])).marks, '✓✓✓✓✓—')
 })
 
 test('approval and rejection come from the votes of people, not of groups', async () => {
-  const votes = async (/** @type {any[]} */ ...reviewers) => {
-    const { approved, notRejected } = await fetchOne({ reviewers })
-    return { approved, notRejected }
-  }
+  const votes = async (/** @type {any[]} */ ...reviewers) => (await rowOf({ reviewers })).marks
 
-  assert.deepEqual(await votes({ vote: 5 }), { approved: true, notRejected: true })
-  assert.deepEqual(await votes({ vote: 0 }), { approved: false, notRejected: true })
-  assert.deepEqual(await votes({ vote: 10 }, { vote: -5 }), { approved: true, notRejected: false })
-  assert.deepEqual(await votes({ vote: -10 }), { approved: false, notRejected: false })
-  assert.deepEqual(await votes({ vote: 10, isContainer: true }), { approved: false, notRejected: true })
+  assert.equal(await votes({ vote: 5 }), '✓✓✓✓✓—')
+  assert.equal(await votes({ vote: 0 }), '✓✓✓✕✓—')
+  assert.equal(await votes({ vote: 10 }, { vote: -5 }), '✓✓✓✓✕—')
+  assert.equal(await votes({ vote: -10 }), '✓✓✓✕✕—')
+  assert.equal(await votes({ vote: 10, isContainer: true }), '✓✓✓✕✓—')
 })
 
 test('reads every page and queries the policies only of the pull requests of the team', async () => {
   const outsiders = Array.from({ length: 1000 }, (_, index) => ({ ...pullRequest, pullRequestId: 100 + index, createdBy: outsider }))
-  const pulls = await fetchFrom([{ ...pullRequest, pullRequestId: 1 }, ...outsiders, { ...pullRequest, pullRequestId: 2 }])
+  const { calls } = await list([{ ...pullRequest, pullRequestId: 1 }, ...outsiders, { ...pullRequest, pullRequestId: 2 }])
 
-  const policyIds = spawn.calls
-    .filter(command => command.includes('policy'))
-    .map(command => command[command.indexOf('--id') + 1])
+  const policyIds = calls.filter(command => command.includes('policy')).map(command => command[command.indexOf('--id') + 1])
+  const listed = [...output.join('\n').matchAll(/pullrequest\/(\d+)/g)].map(match => match[1])
 
-  assert.deepEqual(policyIds, ['1', '2'])
-  assert.deepEqual(pulls.map(pull => pull.url.split('/').pop()), ['1', '2'])
+  assert.deepEqual(policyIds.sort(), ['1', '2'])
+  assert.deepEqual([...new Set(listed)].sort(), ['1', '2'])
 })
 
 test('the listing passes --query, without it az drops every non-ascii character', async () => {
-  await fetchOne({})
-  assert.ok(spawn.calls.filter(command => !command.includes('policy')).every(command => command.includes('--query')))
+  const { calls } = await list([pullRequest])
+  assert.ok(calls.filter(command => command.join(' ').startsWith('az repos pr list')).every(command => command.includes('--query')))
 })
 
 test('a missing az is reported with how to install it', async () => {
-  spawn = fakeSpawn(() => {
+  spyOn(console, 'warn').mockImplementation(() => {})
+  fakeSpawn((command) => {
+    if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     throw new Error('Executable not found in $PATH: "az"')
   })
-  await assert.rejects(fetchOpenedPulls({ remoteInfo, members: [] }), /install the Azure CLI/)
+  await assert.rejects(opened({ team: 'FSM' }), /install the Azure CLI/)
 })

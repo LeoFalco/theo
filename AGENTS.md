@@ -28,7 +28,7 @@ Code that only one command uses lives in that command's folder (`opened` and `me
 ### Core Utilities
 
 - **`src/core/exec.js`** — Runs commands through `Bun.spawn` (no shell), always given as a `[file, ...args]` array. `$()` is for a command that has to succeed: it throws on failure and returns the stdout (`json: true` parses it). `run()` never throws and returns `{ success, exitCode, stdout, stderr }`, a missing executable included. `log` is `'spinner'` (default), `'line'` or `'none'`.
-- **`src/core/git.js`** — Git helpers shared by the branch commands. `refuseSharedBranch` is the guard every command that rewrites, force-pushes or deletes a branch must pass (`isSharedBranch` when filtering many). `updateBaseBranch` brings the base up to date wherever it is checked out, `applyOrAbort` undoes a rebase or cherry-pick that conflicts, `ownAuthorFilter` tells the commits of the user apart and `listRefs` reads fields of `git for-each-ref`. `forcePush` pushes one branch with a lease, `forcePushBranches` and `deleteRemoteBranches` many in one push, reporting the rejected ones, and `fastForward` updates a local branch without a checkout.
+- **`src/core/git.js`** — Git helpers shared by the branch commands. `refuseSharedBranch` is the guard every command that rewrites, force-pushes or deletes a branch must pass (`isSharedBranch` when filtering many). `updateBaseBranch` brings the base up to date wherever it is checked out, `applyOrAbort` undoes a rebase or cherry-pick that conflicts, `ownAuthorFilter` tells the commits of the user apart, `listRefs` reads fields of `git for-each-ref` and `commitsNotIn` tells the commits whose patch is not on another branch yet. `forcePush` pushes one branch with a lease, `forcePushBranches` and `deleteRemoteBranches` many in one push, reporting the rejected ones, and `fastForward` updates a local branch without a checkout.
 - **`src/core/worktrees.js`** — Lists the worktrees and decides which ones may be removed.
 - **`src/core/remote.js`** — Detects the forge (GitHub or Azure DevOps) from the `origin` url.
 - **`src/core/pulls.js`** — What a pull request has in common on both forges: the CI status and author types, the author label, the age, the link and the latest one of each branch.
@@ -56,7 +56,7 @@ Two behaviours found on Windows, both already handled for every `az` call:
 
 ## Tests
 
-Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`; the ones it returns `undefined` for, such as git, run for real. `test/helpers/github.js` answers the pull request search of octokit. Do not mock theo's own modules: `mock.module` leaks into the other test files.
+Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`; the ones it returns `undefined` for, such as git, run for real. `test/helpers/github.js` answers the pull request search of octokit and `test/helpers/prompt.js` the prompts. Do not mock theo's own modules: `mock.module` leaks into the other test files.
 
 ## Code Style
 
