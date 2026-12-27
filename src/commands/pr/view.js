@@ -68,7 +68,7 @@ export async function viewAction(options) {
     : await listBranchPullRequests(remoteInfo, String(branch), options.status)
 
   if (!pullRequests.length) {
-    warn(`no pull request found for branch '${branch}' in ${remoteInfo.project}/${remoteInfo.repository}`)
+    warn(`No pull request found for branch ${branch} in ${remoteInfo.project}/${remoteInfo.repository}`)
     process.exitCode = 1
     return
   }
@@ -80,7 +80,7 @@ export async function viewAction(options) {
 
   if (options.web) {
     const url = azureUrl(remoteInfo, pullRequests[0])
-    info(`opening ${url}`)
+    info(`Opening ${url} in the browser`)
     await open(url)
     return
   }

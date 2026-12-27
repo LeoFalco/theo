@@ -23,10 +23,10 @@ async function action(options) {
   }
 
   if (options.web) {
-    info(`Opening ${url} in browser`)
+    info(`Opening ${url} in the browser`)
     await open(url)
   } else {
-    info(`Deployment URL: ${url}`)
+    console.log(url)
   }
 }
 

@@ -22,7 +22,7 @@ const FIELDS = ['pullRequestId', 'title', 'creationDate', 'mergeStatus', 'isDraf
  * @returns {Promise<Array<import('./index.js').OpenedPull>>}
  */
 export function fetchOpenedPulls({ remoteInfo, members }) {
-  return withProgress('buscando pull requests no Azure DevOps...', async () => {
+  return withProgress('Fetching pull requests from Azure DevOps...', async () => {
     const pullRequests = (await listPullRequests(remoteInfo, { fields: FIELDS, status: 'active' })).filter(
       createdByTeam(members)
     )

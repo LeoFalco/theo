@@ -17,6 +17,7 @@ import {
 import { ageInDays, pullLink } from '../../core/pulls.js'
 import { requireRemoteInfo } from '../../core/remote.js'
 import { hyperlink } from '../../utils/hyperlink.js'
+import { plural } from '../../utils/plural.js'
 import { withProgress } from '../../utils/progress.js'
 import { table, truncate } from '../../utils/table.js'
 
@@ -68,7 +69,7 @@ export async function listAction(options) {
   const remoteInfo = await requireRemoteInfo()
 
   if (remoteInfo.provider !== 'azure') {
-    throw new UserError('theo pr list only supports Azure DevOps repositories, for GitHub use: gh pr list')
+    throw new UserError('pr list only supports Azure DevOps repositories, for GitHub use: gh pr list')
   }
 
   const isActive = options.status === 'active'
@@ -76,7 +77,7 @@ export async function listAction(options) {
   const progress = { enabled: !options.json }
 
   const pullRequests = await withProgress(
-    'buscando pull requests...',
+    'Fetching pull requests...',
     () =>
       listPullRequests(remoteInfo, {
         fields: FIELDS,
@@ -92,14 +93,14 @@ export async function listAction(options) {
     .sort((left, right) => right.pullRequestId - left.pullRequestId)
 
   if (!filtered.length) {
-    warn(`no ${options.status} pull request found in ${remoteInfo.project}/${remoteInfo.repository}`)
-    if (truncated) warn(`only the ${CLOSED_LIMIT} most recent ${options.status} pull requests were searched`)
+    warn(`No ${options.status} pull request found in ${remoteInfo.project}/${remoteInfo.repository}`)
+    if (truncated) warn(`Only the ${CLOSED_LIMIT} most recent ${options.status} pull requests were searched`)
     return
   }
 
-  if (truncated) warn(`showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
+  if (truncated) warn(`Showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
-  const progressLabel = (/** @type {number} */ done) => `consultando CI e etiquetas... ${done}/${filtered.length}`
+  const progressLabel = (/** @type {number} */ done) => `Fetching CI and labels... ${done}/${filtered.length}`
   const details = await withProgress(
     progressLabel(0),
     async update =>
@@ -146,11 +147,11 @@ function printTable({ details, remoteInfo }) {
     table(
       [
         ['#', ({ pullRequestId }) => pullLink(pullRequestId, pullRequestUrl(remoteInfo, pullRequestId))],
-        ['Título', formatTitle],
-        ['Autor', ({ createdBy }) => createdBy.displayName],
+        ['Title', formatTitle],
+        ['Author', ({ createdBy }) => createdBy.displayName],
         ['Branch', ({ sourceRefName }) => shortRefName(sourceRefName)],
-        ['Idade', ({ creationDate }) => `${ageInDays(creationDate)}d`],
-        ['Etiquetas', ({ labels }) => formatLabels(labels) || dim('-')],
+        ['Age', ({ creationDate }) => `${ageInDays(creationDate)}d`],
+        ['Labels', ({ labels }) => formatLabels(labels) || dim('-')],
         ['Merge', ({ mergeStatus }) => MERGE_STATE_CELLS[resolveMergeState(mergeStatus)]],
         ['CI', ({ policyEvaluations }) => CI_STATUS_CELLS[resolveCiStatus(policyEvaluations)]],
         ['Review', ({ reviewers }) => formatVotes(summarizeVotes(reviewers))]
@@ -162,7 +163,7 @@ function printTable({ details, remoteInfo }) {
   const listingUrl = pullRequestsUrl(remoteInfo)
 
   console.log('')
-  console.log(`${details.length} pull request(s) em ${remoteInfo.project}/${remoteInfo.repository}`)
+  console.log(`${plural(details.length, 'pull request')} in ${remoteInfo.project}/${remoteInfo.repository}`)
   console.log(hyperlink(dim(listingUrl), listingUrl))
 }
 

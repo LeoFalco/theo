@@ -18,10 +18,10 @@ export async function resolveTarget(options) {
     return { remoteInfo, pullRequestId: null, branch: options.branch || (await currentBranch()) }
   }
 
-  if (options.branch) throw new UserError('use either the pull request number or --branch, not both')
+  if (options.branch) throw new UserError('Use either the pull request number or --branch, not both')
 
   const pullRequestId = parsePullRequestId(options.id)
-  if (!pullRequestId) throw new UserError(`invalid pull request number: ${options.id}`)
+  if (!pullRequestId) throw new UserError(`Invalid pull request number: ${options.id}`)
 
   return { remoteInfo, pullRequestId, branch: null }
 }

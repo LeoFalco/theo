@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore()
   repo.cleanup()
+  process.exitCode = 0
 })
 
 const mergeState = async (/** @type {string} */ branch) => (await mergeStateAgainst('main'))(branch)
@@ -153,6 +154,7 @@ test('repo clean rebases, deletes what was merged and keeps the rest', async () 
 
   await clean({ yes: true })
 
+  assert.equal(process.exitCode, 1, 'a branch conflicted and a worktree is dirty')
   assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'feat')
   assert.equal(git('rev-parse', 'feat~2'), git('rev-parse', 'main'))
   assert.equal(remoteGit('rev-parse', 'feat'), git('rev-parse', 'feat'))
@@ -181,6 +183,7 @@ test('repo clean offers the merged remote branches that are not shared and delet
 
   await clean({ yes: true, baseBranch: 'main' })
 
+  assert.equal(process.exitCode || 0, 0)
   assert.deepEqual(offered, ['done', 'kept'])
   assert.equal(repo.remoteGit('branch', '--list', 'done'), '')
   assert.notEqual(repo.remoteGit('branch', '--list', 'kept'), '')

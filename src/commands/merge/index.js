@@ -3,9 +3,9 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
 import { currentBranch, headCommit, isSharedBranch, resolveDefaultBranch } from '../../core/git.js'
-import chalk from 'chalk'
+import { error, info, success, warn } from '../../core/log.js'
+import { plural } from '../../utils/plural.js'
 import { promptConfirm } from '../../utils/prompt.js'
-const { red, yellow, green, blue } = chalk
 
 /**
  * @param {Object} param
@@ -30,7 +30,7 @@ export function install({ program }) {
  * @param {boolean} options.approve
  */
 export async function action(options) {
-  console.log(blue('Starting PR merge process...'))
+  info('Looking for the pull request...')
 
   const [pull, localHead, defaultBranch, branch] = await Promise.all([
     $(['gh', 'pr', 'view', '--json', 'url,headRefOid,baseRefName'], { json: true, log: 'none' }),
@@ -39,7 +39,7 @@ export async function action(options) {
     currentBranch()
   ])
 
-  console.log(blue(`Pull request ${pull.url}`))
+  info(`Pull request ${pull.url}`)
 
   // the merge deletes the local branch, so an unpushed commit would be lost
   if (pull.headRefOid !== localHead) {
@@ -48,15 +48,13 @@ export async function action(options) {
     )
   }
 
-  console.log(blue(`Ready to merge branch ${branch} into ${pull.baseRefName}`))
-
   if (
     !options.confirm &&
-    !(await promptConfirm(`Você tem certeza que deseja prosseguir? ${branch} -> ${pull.baseRefName}`, {
+    !(await promptConfirm(`Merge ${branch} into ${pull.baseRefName}?`, {
       default: true
     }))
   ) {
-    console.log('Merge operation not confirmed')
+    info('Cancelled, nothing was merged')
     return
   }
 
@@ -70,25 +68,25 @@ export async function action(options) {
   const mergeStatus = await merge({ admin: options.admin, keepBranch })
 
   if (mergeStatus === 'failed') {
-    console.log(red('Merge operation failed'))
+    error('Could not merge the pull request')
     return
   }
 
   if (mergeStatus === 'pending') {
-    console.log(yellow('Merge operation is pending'))
+    info('Merge pending, it lands when the requirements are met')
 
     if (!options.wait) return
 
-    console.log(blue('Waiting for merge to complete...'))
+    info('Waiting for the merge to complete...')
     if (!(await waitForMergeCompletion(branch))) return
   }
 
-  console.log(green('Merge operation completed'))
+  success('Pull request merged')
 
-  console.log(blue('Canceling runs'))
+  if (runs.length > 0) info(`Cancelling ${plural(runs.length, 'unfinished run')}`)
   await Promise.all(runs.map(({ databaseId }) => run(['gh', 'run', 'cancel', String(databaseId)], { log: 'line' })))
 
-  console.log(blue('Local branch cleanup'))
+  info('Cleaning up the local branch')
   await $(['git', 'checkout', defaultBranch])
   await $(['git', 'pull', '--prune'])
   if (!keepBranch) await run(['git', 'branch', '-D', branch])
@@ -126,22 +124,19 @@ async function merge({ admin, keepBranch }) {
   ]
 
   for (const { name, flags, mergeStatus } of mergeTypes) {
-    console.log(blue(`Trying ${name} merge`))
+    info(`Trying ${name} merge...`)
     const result = await run(['gh', 'pr', 'merge', ...flags, '--squash', ...(keepBranch ? [] : ['--delete-branch'])], {
       log: 'line'
     })
 
     if (result.success) {
-      console.log(green(mergeStatus === 'pending' ? 'Auto merge enabled' : `${name} merge completed`))
-      console.log(result.stdout)
+      if (mergeStatus === 'pending') success('Auto-merge enabled')
+      if (result.stdout) info(result.stdout)
       return mergeStatus
     }
 
-    console.log(yellow(`${name} merge failed`))
-    console.log(red(result.stderr))
+    warn(`Could not do the ${name} merge\n${result.stderr}`)
   }
-
-  console.log(yellow('All merge types failed'))
 
   return 'failed'
 }
@@ -163,7 +158,7 @@ async function waitForMergeCompletion(branch) {
       log: 'none'
     })
     if (anyFailed.stdout === 'true') {
-      console.log(red('A check failed, merge operation not completed'))
+      error('A check failed, the pull request was not merged')
       return false
     }
     await Bun.sleep(10_000)
@@ -176,31 +171,32 @@ async function waitForMergeCompletion(branch) {
     })
     if (state === 'MERGED') return true
     if (state === 'CLOSED') {
-      console.log(red('Pull request was closed, merge operation not completed'))
+      error('The pull request was closed without being merged')
       return false
     }
     await Bun.sleep(3000)
   }
 
-  console.log(yellow('Pull request not merged yet, auto-merge is still enabled'))
+  warn('Pull request not merged yet, auto-merge is still enabled')
+  process.exitCode = 1
   return false
 }
 
 /** @param {string} branch */
 async function approve(branch) {
-  console.log(blue('Approving pull request'))
+  info('Approving the pull request...')
 
   const { reviewDecision } = await $(['gh', 'pr', 'view', branch, '--json', 'reviewDecision'], { json: true })
 
   if (reviewDecision === 'APPROVED') {
-    console.log(green('Pull request already approved'))
+    info('Pull request already approved')
     return
   }
 
   const review = await run(['gh', 'pr', 'review', branch, '--approve'], { stdio: 'inherit', log: 'line' })
   if (!review.success) {
-    console.log(yellow('Could not approve the pull request (see gh output above), merging anyway'))
+    warn('Could not approve the pull request (see gh output above), merging anyway')
     return
   }
-  console.log(green('Pull request approved'))
+  success('Pull request approved')
 }

@@ -12,7 +12,7 @@ const FIELDS = ['pullRequestId', 'title', 'closedDate', 'createdBy']
  * @returns {Promise<Array<import('./index.js').MergedPull>>}
  */
 export async function fetchMergedPulls({ remoteInfo, members }) {
-  const pullRequests = await withProgress('buscando pull requests no Azure DevOps...', () =>
+  const pullRequests = await withProgress('Fetching pull requests from Azure DevOps...', () =>
     listPullRequests(remoteInfo, { fields: FIELDS, status: 'completed' })
   )
 

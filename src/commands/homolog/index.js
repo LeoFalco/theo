@@ -1,5 +1,6 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
+import { success } from '../../core/log.js'
 import { applyOrAbort, commitsNotIn, currentBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
 
 export function install({ program }) {
@@ -41,9 +42,10 @@ async function rebuildHomolog({ initialBranch, defaultBranch }) {
         : `Could not push homolog\n\n${pushed.stderr}`
     )
   }
+  success(`Pushed homolog with the commits of ${initialBranch}`)
 }
 
 async function apply(command, description) {
-  const { success, stderr } = await applyOrAbort(command)
-  if (!success) throw new UserError(`Could not ${description}, nothing was pushed\n\n${stderr}`)
+  const applied = await applyOrAbort(command)
+  if (!applied.success) throw new UserError(`Could not ${description}, nothing was pushed\n\n${applied.stderr}`)
 }

@@ -33,6 +33,8 @@ Rode `theo-update` em qualquer plataforma.
 
 O `theo` roda no [Bun](https://bun.sh) e não depende de Node. As configurações vêm só do `~/.theo/.env`; o `.env` da pasta onde você roda o comando é ignorado.
 
+Mensagens vão para o stderr e dados (tabelas, listas, `--json`) para o stdout, então dá para redirecionar só o resultado: `theo opened > prs.txt`. Use `THEO_DEBUG=1` para ver o stack trace de um erro.
+
 ## Resumo dos comandos disponíveis
 
 - `theo --help` mostra ajuda e lista comandos disponíveis

@@ -6,9 +6,7 @@ import { UserError } from './errors.js'
 export function requireGithubOrg() {
   const organization = process.env.GITHUB_ORG
   if (!organization) {
-    throw new UserError(
-      'GITHUB_ORG não configurada. Defina GITHUB_ORG no arquivo ~/.theo/.env (veja ~/.theo/.env.example).'
-    )
+    throw new UserError('GITHUB_ORG is not set, define it in ~/.theo/.env (see ~/.theo/.env.example)')
   }
 
   return organization

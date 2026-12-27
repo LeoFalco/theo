@@ -16,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore()
   repo.cleanup()
+  process.exitCode = 0
 })
 
 test('deletes only the branches whose latest pull request is merged and that got no commit after it', async () => {

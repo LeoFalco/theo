@@ -8,6 +8,7 @@ import * as github from '../../core/github.js'
 import { warn } from '../../core/log.js'
 import { latestByBranch, pullLink } from '../../core/pulls.js'
 import { getRemoteInfo } from '../../core/remote.js'
+import { plural } from '../../utils/plural.js'
 import { table, truncate } from '../../utils/table.js'
 
 const { bold, cyan, dim, green, magenta, red, yellow } = chalk
@@ -54,10 +55,10 @@ export async function action(options) {
     table(
       [
         ['Branch', row => (row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`)],
-        ['Último commit', row => truncate(row.subject, SUBJECT_LIMIT)],
-        ['Autor', row => cyan(row.author)],
-        ['Quando', row => dim(formatAge(row.date, now))],
-        ['Remoto', formatRemote],
+        ['Last commit', row => truncate(row.subject, SUBJECT_LIMIT)],
+        ['Author', row => cyan(row.author)],
+        ['Age', row => dim(formatAge(row.date, now))],
+        ['Remote', formatRemote],
         [
           'PR',
           row => (row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-'))
@@ -68,7 +69,7 @@ export async function action(options) {
     )
   )
   console.log('')
-  console.log(dim(`${rows.length} branch(es)`))
+  console.log(dim(plural(rows.length, 'branch', 'branches')))
 }
 
 /** @returns {Promise<Branch[]>} the last committed first */
@@ -129,10 +130,10 @@ function formatRemote(branch) {
 }
 
 const PULL_STATE = {
-  open: green('aberto'),
-  draft: dim('rascunho'),
-  merged: magenta('mergeado'),
-  closed: red('fechado')
+  open: green('open'),
+  draft: dim('draft'),
+  merged: magenta('merged'),
+  closed: red('closed')
 }
 
 /**
@@ -148,7 +149,7 @@ async function fetchPulls() {
       remoteInfo.provider === 'github' ? await github.listPullRequests(PULL_LIMIT) : await fetchAzurePulls(remoteInfo)
     )
   } catch (err) {
-    warn(`não foi possível buscar os pull requests: ${err instanceof Error ? err.message : err}`)
+    warn(`Could not fetch the pull requests: ${err instanceof Error ? err.message : err}`)
     return new Map()
   }
 }

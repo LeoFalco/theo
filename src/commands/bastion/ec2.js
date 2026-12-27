@@ -1,6 +1,7 @@
 import { EC2, waitUntilInstanceRunning, waitUntilInstanceStopped } from '@aws-sdk/client-ec2'
 import { fromIni } from '@aws-sdk/credential-providers'
 import os from 'node:os'
+import { info, warn } from '../../core/log.js'
 
 const INSTANCE_ID = 'i-04884a513b9b40bdb'
 const BASTION_SG_NAME = 'Bastion host (developer)'
@@ -26,11 +27,11 @@ export async function startInstance() {
   } = await ec2.startInstances(ONLY_BASTION)
   const previousState = instance.PreviousState.Name
 
-  console.log(`\n- Instance state is ${previousState}`)
+  info(`Instance was ${previousState}`)
 
   if (previousState !== 'running') {
     await waitUntilInstanceRunning({ client: ec2, maxWaitTime: 120 }, ONLY_BASTION)
-    console.log('\n- Waiting 10 seconds for instance to be ready for ssh connections...')
+    info('Waiting 10 seconds for the instance to accept SSH connections...')
     await Bun.sleep(10_000)
   }
 
@@ -43,7 +44,7 @@ export async function stopInstance() {
   } = await ec2.stopInstances(ONLY_BASTION)
   const previousState = instance.PreviousState.Name
 
-  console.log(`\n- Instance state is ${previousState}`)
+  info(`Instance was ${previousState}`)
 
   if (previousState !== 'stopped') {
     await waitUntilInstanceStopped({ client: ec2, maxWaitTime: 120 }, ONLY_BASTION)
@@ -79,7 +80,7 @@ export async function syncMySshIngress() {
     .map(range => ({ CidrIp: range.CidrIp }))
 
   if (alreadyAuthorized && staleRanges.length === 0) {
-    console.log(`- SSH ingress already authorized for ${cidr} on ${groupId}`)
+    info(`SSH ingress already authorized for ${cidr} on ${groupId}`)
     return
   }
 
@@ -98,7 +99,7 @@ export async function syncMySshIngress() {
     })
   }
 
-  console.log(`- SSH ingress updated on ${groupId}: ${cidr} (${description})`)
+  info(`SSH ingress updated on ${groupId}: ${cidr} (${description})`)
 }
 
 export async function listSecurityGroups() {
@@ -106,7 +107,7 @@ export async function listSecurityGroups() {
   const groups = await ec2.describeSecurityGroups({ MaxResults: 1000 })
 
   if (groups.NextToken) {
-    console.warn('Security group list is truncated: there is a next page that was not read')
+    warn('The security group list is truncated, there is a next page that was not read')
   }
 
   const linkedIds = linked.map(group => group.GroupId)

@@ -76,7 +76,7 @@ test('approve refuses a number that belongs to another repository', async () => 
 test('approve refuses a branch with more than one pull request, and what is not a number', async () => {
   await assert.rejects(approveAction({ id: undefined, branch: 'feat' }), /more than one active/)
   for (const id of ['abc', '64.11', '-1', '0', '']) {
-    await assert.rejects(approveAction({ id, branch: undefined }), /invalid pull request number/)
+    await assert.rejects(approveAction({ id, branch: undefined }), /Invalid pull request number/)
   }
   assert.deepEqual(approvals(), [])
 })

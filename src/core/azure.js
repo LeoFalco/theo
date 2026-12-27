@@ -33,7 +33,7 @@ async function az(args, options = {}) {
   if (!success) {
     if ('fallback' in options) return options.fallback
     throw new UserError(
-      ['failed to query Azure DevOps', stderr, azureHint({ exitCode, stderr })].filter(Boolean).join('\n')
+      ['Could not query Azure DevOps', stderr, azureHint({ exitCode, stderr })].filter(Boolean).join('\n')
     )
   }
 

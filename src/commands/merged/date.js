@@ -1,6 +1,7 @@
 // @ts-check
 
 import inquirer from 'inquirer'
+import { warn } from '../../core/log.js'
 
 const TIME_ZONE = 'America/Sao_Paulo'
 const DAY_IN_MS = 24 * 60 * 60 * 1000
@@ -44,7 +45,7 @@ function relativeDay(value) {
 }
 
 /** @param {string} input */
-const dateValidator = input => (Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true)
+const dateValidator = input => (Number.isNaN(new Date(input).getTime()) ? 'Invalid date' : true)
 
 /** @param {string} input */
 const dateFilter = input => new Date(input).toISOString().slice(0, 10)
@@ -61,21 +62,19 @@ export async function promptDate(label, value) {
 
     if (dateValidator(value) === true) return dateFilter(value)
 
-    console.warn(`Data ${label} ${value} inválida, por favor informe uma data válida`)
+    warn(`Invalid ${label} date ${value}, enter a valid one`)
   }
 
   const { day } = await inquirer.prompt([
     {
       type: 'input',
       name: 'day',
-      message: `Informe a data ${label} no formato yyyy-mm-dd`,
+      message: `Enter the ${label} date (yyyy-mm-dd)`,
       default: saoPauloDay(new Date()),
       validate: dateValidator,
       filter: dateFilter
     }
   ])
-
-  console.log(`Data ${label} selecionada:`, day)
 
   return day
 }

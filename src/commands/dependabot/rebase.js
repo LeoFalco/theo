@@ -1,6 +1,7 @@
 import ora from 'ora'
 import { $ } from '../../core/exec.js'
-import { info } from '../../core/log.js'
+import { error, info, success } from '../../core/log.js'
+import { plural } from '../../utils/plural.js'
 
 const BOTS = ['dependabot', 'renovate']
 
@@ -15,10 +16,11 @@ export async function rebaseAction(options) {
     .filter(({ bot }) => bot)
 
   if (pulls.length === 0) {
-    info('No open Dependabot or Renovate PRs found.')
+    info('No open Dependabot or Renovate PRs found')
     return
   }
 
+  let failed = 0
   for (const { number, login, bot } of pulls) {
     const label = `PR #${number} by ${login}`
     const spinner = ora({ text: `${label} — commenting @${bot} rebase` }).start()
@@ -33,8 +35,11 @@ export async function rebaseAction(options) {
       spinner.succeed(`${label} — done`)
     } catch (err) {
       spinner.fail(`${label} — ${err.message}`)
+      failed++
     }
   }
 
-  info('Successfully processed all Dependabot PRs.')
+  const processed = `Processed ${pulls.length - failed} of ${plural(pulls.length, 'PR')}`
+  if (failed > 0) error(`${processed}, see the failures above`)
+  else success(processed)
 }

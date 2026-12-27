@@ -108,7 +108,7 @@ export async function commitsNotIn(upstream, head) {
 
 export async function assertCleanWorkingTree() {
   if (await $(['git', 'status', '--porcelain'], QUIET)) {
-    throw new UserError('Repo is dirty, please commit or stash changes before running this script')
+    throw new UserError('The working tree has uncommitted changes, commit or stash them first')
   }
 }
 
@@ -174,7 +174,7 @@ async function rebaseOnRemote(baseBranch, cwd) {
   // o fork-point descarta os commits que já estiveram no origin e foram removidos de lá
   const dropped = await commitsNotIn(local, before)
   if (dropped.length > 0)
-    warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
+    warn(`${baseBranch} was rewritten on origin and lost local commits, its previous version is ${before}`)
 }
 
 /**
@@ -183,7 +183,7 @@ async function rebaseOnRemote(baseBranch, cwd) {
  */
 function baseUpdateError(baseBranch, stderr) {
   return new UserError(
-    `Não foi possível atualizar ${baseBranch}: ${stderr || 'conflito no rebase'}. Resolva e rode o comando de novo.`
+    `Could not update ${baseBranch}, fix it and run the command again\n${stderr || 'rebase conflict'}`
   )
 }
 
@@ -271,7 +271,7 @@ async function pushBranches(flags, branches) {
   for (const line of result.stdout.split('\n')) {
     const [status, refs, reason] = line.split('\t')
     if (status !== '!' || !refs) continue
-    rejected.set(refs.slice(refs.indexOf(':') + 1).replace('refs/heads/', ''), reason || 'rejeitada')
+    rejected.set(refs.slice(refs.indexOf(':') + 1).replace('refs/heads/', ''), reason || 'rejected')
   }
   // Falha sem ref rejeitada (rede, auth): todas contam como não enviadas.
   if (!result.success && rejected.size === 0) {
@@ -287,5 +287,5 @@ export function summarizeGitError(stderr) {
     .split('\n')
     .map(line => line.trim())
     .filter(Boolean)
-  return lines.find(line => line.includes('[remote rejected]')) || lines[0] || 'erro desconhecido'
+  return lines.find(line => line.includes('[remote rejected]')) || lines[0] || 'unknown error'
 }
