@@ -1,8 +1,10 @@
 // @ts-check
 
 import assert from 'node:assert'
+import { stripVTControlCharacters } from 'node:util'
 import { afterEach, beforeEach, mock, setSystemTime, spyOn, test } from 'bun:test'
 import { action as merged } from '../../src/commands/merged/index.js'
+import { TEAMS } from '../../src/core/constants.js'
 import { fakeSearch } from '../helpers/github.js'
 import { fakeSpawn } from '../helpers/spawn.js'
 
@@ -12,7 +14,7 @@ let output
 beforeEach(() => {
   output = []
   spyOn(console, 'log').mockImplementation((...args) => {
-    output.push(args.join(' '))
+    output.push(stripVTControlCharacters(args.join(' ')))
   })
 })
 afterEach(() => {
@@ -93,8 +95,8 @@ test('on GitHub the search goes one UTC day further, where the last evening of S
 
   await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
 
-  assert.equal(search.mock.calls.length, 4)
-  assert.match(String(/** @type {any} */ (search.mock.calls[0][1]).searchQuery), /merged:2026-03-31\.\.2026-04-01 .*author:Pedro-B-Siqueira/)
+  assert.equal(search.mock.calls.length, TEAMS['FSM Projetos'].length)
+  assert.match(String(/** @type {any} */ (search.mock.calls[0][1]).searchQuery), new RegExp(`merged:2026-03-31\\.\\.2026-04-01 .*author:${TEAMS['FSM Projetos'].toSorted()[0]}`))
   assert.match(output.join('\n'), /completed success evening deploy-run/)
   assert.doesNotMatch(output.join('\n'), /next-day/)
   assert.equal(calls.filter(command => command.includes('api')).length, 1)

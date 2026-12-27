@@ -3,6 +3,7 @@
 import assert from 'node:assert'
 import { afterEach, mock, test } from 'bun:test'
 import { fetchOpenedPulls } from '../../../src/commands/opened/github.js'
+import { QUALITY_TEAM } from '../../../src/core/constants.js'
 import { fakeSearch } from '../../helpers/github.js'
 
 afterEach(() => mock.restore())
@@ -16,7 +17,7 @@ const openPull = {
   reviewDecision: 'APPROVED',
   author: { login: 'leo', name: 'Leo' },
   labels: { nodes: [] },
-  reviews: { nodes: [{ author: { login: 'panegace' } }] },
+  reviews: { nodes: [{ author: { login: QUALITY_TEAM[0] } }] },
   commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
 }
 

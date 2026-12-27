@@ -45,9 +45,11 @@ test('wiki branches are shared, a feature branch named after a shared one is not
 
 test('preview overwrites its own branch', async () => {
   repo.git('tag', '--no-sign', 'preview')
+  repo.git('push', 'origin', 'refs/tags/preview')
+  const tagged = repo.git('rev-parse', 'HEAD')
   await preview()
   repo.git('commit', '--amend', '-m', 'rewritten')
   await preview()
-  assert.equal(repo.remoteGit('rev-parse', 'preview'), repo.git('rev-parse', 'HEAD'))
-  assert.equal(repo.git('tag', '--list'), 'preview', 'a tag of the same name is not touched')
+  assert.equal(repo.remoteGit('rev-parse', 'refs/heads/preview'), repo.git('rev-parse', 'HEAD'))
+  assert.equal(repo.remoteGit('rev-parse', 'refs/tags/preview'), tagged, 'a tag of the same name is not touched')
 })

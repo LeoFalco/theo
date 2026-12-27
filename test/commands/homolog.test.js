@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'bun:test'
 import { action as homolog } from '../../src/commands/homolog/index.js'
 import { createRepo } from '../helpers/repo.js'
+import { fakeSpawn } from '../helpers/spawn.js'
 
 /** @type {ReturnType<typeof createRepo>} */
 let repo
@@ -68,4 +69,22 @@ test('should leave the commits of a local homolog alone', async () => {
 
   assert.equal(repo.git('rev-parse', 'homolog'), local)
   assert.equal(repo.remoteGit('log', '--format=%s', 'main..homolog'), 'a.txt')
+})
+
+test('does not overwrite a homolog pushed while it was being rebuilt', async () => {
+  repo.git('push', 'origin', 'main:homolog')
+  const colleague = repo.clone()
+  colleague('commit', '--allow-empty', '-m', 'theirs')
+  repo.git('checkout', '-b', 'feat')
+  repo.commit('a.txt')
+  const { restore } = fakeSpawn((command) => {
+    if (command[1] === 'push') colleague('push', 'origin', 'HEAD:homolog')
+    return undefined
+  })
+  try {
+    await assert.rejects(homolog(), /Someone else pushed homolog/)
+  } finally {
+    restore()
+  }
+  assert.equal(repo.remoteGit('log', '-1', '--format=%s', 'homolog'), 'theirs')
 })
