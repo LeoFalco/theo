@@ -23,7 +23,7 @@ function fakeForge (mergeSucceeds, { localHead = 'aaa', branch = 'feat' } = {}) 
     if (line.startsWith('gh run list')) return line.endsWith('queued') ? '[{"databaseId":7}]' : '[]'
     if (line === 'git rev-parse HEAD') return localHead
     if (line.includes('--symref')) return 'ref: refs/heads/main\tHEAD'
-    if (line.includes('--abbrev-ref')) return branch
+    if (line.includes('--show-current')) return branch
     return ''
   })
 }

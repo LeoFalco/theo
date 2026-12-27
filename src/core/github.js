@@ -13,7 +13,8 @@ import { warn } from './log.js'
  */
 export async function searchPullRequests (searchQuery, selection) {
   // first: 50, not 100: with nested connections a page of 100 takes ~10s and sometimes fails with a 502
-  const { search } = await getOctokit().graphql.paginate(`#graphql
+  const octokit = await getOctokit()
+  const { search } = await octokit.graphql.paginate(`#graphql
     query ($searchQuery: String!, $cursor: String) {
       search(type: ISSUE, query: $searchQuery, first: 50, after: $cursor) {
         pageInfo { hasNextPage endCursor }
@@ -165,7 +166,6 @@ export async function listTeams () {
  * @returns {Promise<string[]>}
  */
 export async function listTeamMembers ({ slug }) {
-  if (!slug) return []
   const members = await queryList(`/orgs/${requireGithubOrg()}/teams/${slug}/members`)
   return members.map(({ login }) => login)
 }

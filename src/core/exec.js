@@ -27,7 +27,7 @@ const windows1252Decoder = new TextDecoder('windows-1252')
 export async function run (command, { log = 'spinner', stdio = 'pipe', cwd } = {}) {
   const commandLine = command.join(' ')
 
-  // ora custa ~18 ms de import; só carrega quando o spinner é usado
+  // importar o ora é lento
   const spinner = log === 'spinner'
     ? (await import('ora')).default({ text: commandLine }).start()
     : null

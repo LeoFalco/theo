@@ -53,8 +53,6 @@ export async function listAction (options) {
 
   const isActive = options.status === 'active'
 
-  // the listing costs one az call plus one per pull request, several seconds in total, so the
-  // spinners are what keeps the command from looking hung; --json stays silent
   const progress = { enabled: !options.json }
 
   const pullRequests = await withProgress('buscando pull requests...', () =>

@@ -10,10 +10,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const ADMIN = 'admin'
-// da mais alta para a mais baixa
 const MERGE_PERMISSIONS = [ADMIN, 'maintain', 'push']
 
-// severidades do Dependabot, da mais grave para a menos grave
 /** @type {Array<{ key: Severity, color: (text: string) => string }>} */
 const SEVERITIES = [
   { key: 'critical', color: chalk.magenta },
@@ -99,8 +97,7 @@ async function fetchMergeableRepos (org) {
 }
 
 /**
- * So consulta o Dependabot quando o usuario e admin (a API exige esse acesso).
- * `failed` sinaliza falha de API para nao gravar o snapshot.
+ * A API do Dependabot exige acesso de admin.
  * @param {string} org
  * @param {{ repo: string, permission: string }} row
  * @returns {Promise<Row>}

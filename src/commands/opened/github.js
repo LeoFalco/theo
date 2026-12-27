@@ -41,7 +41,8 @@ export async function fetchOpenedPulls ({ members }) {
 }
 
 export async function currentUser () {
-  return (await getOctokit().rest.users.getAuthenticated()).data.login
+  const octokit = await getOctokit()
+  return (await octokit.rest.users.getAuthenticated()).data.login
 }
 
 /**

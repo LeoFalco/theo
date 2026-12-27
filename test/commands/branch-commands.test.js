@@ -59,6 +59,17 @@ test('push does not overwrite the commits a colleague pushed after the last fetc
   assert.equal(repo.remoteGit('log', '-1', '--format=%s', 'feat'), 'theirs')
 })
 
+test('a tag named after the branch does not get in the way', async () => {
+  repo.git('tag', 'feat')
+  repo.commit('a.txt')
+  await push()
+  assert.equal(repo.remoteGit('rev-parse', 'refs/heads/feat'), repo.git('rev-parse', 'HEAD'))
+
+  await homolog()
+  assert.equal(repo.remoteGit('log', '--format=%s', 'main..homolog'), 'a.txt')
+  assert.equal(repo.git('symbolic-ref', 'HEAD'), 'refs/heads/feat')
+})
+
 test('rebase --push updates the base and puts the branch on top of it', async () => {
   repo.commit('a.txt')
   advanceMain()

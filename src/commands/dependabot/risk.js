@@ -80,7 +80,7 @@ function isGitHubAction (title) {
   return title.includes('actions/')
 }
 
-// Pelo nome erra ("langchain" contém "chai"): vale o dependency-type dos metadados, e só se todos forem dev.
+// Pelo nome da dependência erra: "langchain" contém "chai".
 function isDevelopmentDep (commitMessage) {
   const types = [...commitMessage.matchAll(/dependency-type:\s*(\S+)/g)].map(m => m[1])
   return types.length > 0 && types.every(t => t === 'direct:development')

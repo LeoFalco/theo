@@ -58,7 +58,6 @@ const checksPassed = (/** @type {OpenedPull} */ { ci }) => ci === 'approved' || 
 const approvedCell = (/** @type {OpenedPull} */ pull) => mark(pull.approved)
 const notRejectedCell = (/** @type {OpenedPull} */ pull) => mark(pull.notRejected)
 const checksCell = (/** @type {OpenedPull} */ pull) => mark(checksPassed(pull))
-// azure has no quality gate: a neutral cell instead of a misleading green or red
 const qualityCell = (/** @type {OpenedPull} */ pull) => pull.quality === undefined ? chalk.dim('—') : mark(pull.quality)
 
 /**

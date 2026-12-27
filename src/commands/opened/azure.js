@@ -25,8 +25,6 @@ export function fetchOpenedPulls ({ remoteInfo, members }) {
 }
 
 /**
- * The quality gate only exists on GitHub, so `quality` stays unset.
- *
  * @param {import('../../core/azure.js').AzurePullRequest} pullRequest
  * @param {import('../../core/remote.js').RemoteInfo} remoteInfo
  * @returns {import('./index.js').OpenedPull}

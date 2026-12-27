@@ -30,7 +30,7 @@ async function rebuildHomolog ({ initialBranch, defaultBranch }) {
   await $(['git', 'checkout', '--detach', remoteHomolog ? 'origin/homolog' : `origin/${defaultBranch}`])
   await apply(['rebase', `origin/${defaultBranch}`], `rebase homolog onto ${defaultBranch}`)
 
-  for (const commit of pendingCommits(await $(['git', 'cherry', 'HEAD', initialBranch]))) {
+  for (const commit of pendingCommits(await $(['git', 'cherry', 'HEAD', `refs/heads/${initialBranch}`]))) {
     await apply(['cherry-pick', commit], `cherry-pick ${commit} onto homolog`)
   }
 

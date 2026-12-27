@@ -122,6 +122,7 @@ test('repo clean does not take the state of a branch from a tag of the same name
   await clean({ yes: true })
 
   assert.equal(repo.git('log', '-1', '--format=%s', 'refs/heads/feat'), 'b.txt')
+  assert.equal(repo.remoteGit('rev-parse', 'refs/heads/feat'), repo.git('rev-parse', 'refs/heads/feat'))
 })
 
 test('repo clean rebases, deletes what was merged and keeps the rest', async () => {

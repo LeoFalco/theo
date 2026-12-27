@@ -1,13 +1,17 @@
-import { execSync } from 'node:child_process'
-import { Octokit } from 'octokit'
+// @ts-check
 
-function getToken () {
-  if (process.env.GH_TOKEN) return process.env.GH_TOKEN
-  return execSync('gh auth token').toString().trim()
+import { Octokit } from 'octokit'
+import { $ } from './exec.js'
+
+/** @type {Promise<Octokit> | undefined} */
+let octokit
+
+/** @returns {Promise<Octokit>} the one client of the process, authenticated as the user of gh */
+export function getOctokit () {
+  octokit ??= createOctokit()
+  return octokit
 }
 
-let _octokit
-export function getOctokit () {
-  if (!_octokit) _octokit = new Octokit({ auth: getToken() })
-  return _octokit
+async function createOctokit () {
+  return new Octokit({ auth: process.env.GH_TOKEN || await $(['gh', 'auth', 'token'], { log: 'none' }) })
 }

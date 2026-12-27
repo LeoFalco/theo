@@ -3,12 +3,12 @@
 import chalk from 'chalk'
 import inquirer from 'inquirer'
 import { $, run } from '../../core/exec.js'
-import { applyOrAbort, assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, ownAuthorFilter, resolveDefaultBranch, resolveRef, summarizeGitError, updateBaseBranch } from '../../core/git.js'
+import { GIT_CONCURRENCY, applyOrAbort, assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, ownAuthorFilter, resolveDefaultBranch, resolveRef, summarizeGitError, updateBaseBranch } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 import { promptConfirm } from '../../utils/prompt.js'
-import { GIT_CONCURRENCY, listLocalBranches } from './local-branches.js'
+import { listLocalBranches } from './local-branches.js'
 import { mergeStateAgainst } from './merge-state.js'
 import { planBranches, printPlan } from './plan.js'
 
@@ -50,7 +50,6 @@ export async function clean (options) {
   const workTrees = await listWorkTrees()
 
   if (defaultBranch !== baseBranch) await updateDefaultBranch({ defaultBranch, workTrees })
-  // a base decide o que já foi mergeado e é sobre ela que todo mundo é rebaseado
   await updateBaseBranch({ baseBranch, workTrees, initialBranch })
 
   const mergeStateOfRef = await mergeStateAgainst(baseBranch)
@@ -165,7 +164,6 @@ async function removeWorkTrees ({ workTrees, isProtected, mergeStateOf }) {
     info(`Removendo worktree ${workTreeLabel(workTree)}`)
     const removed = await run(['git', 'worktree', 'remove', workTree.path])
     if (!removed.success) {
-      // Uma worktree suja não pode interromper a limpeza: ela e sua branch ficam como estão.
       warn(`Não foi possível remover a worktree ${workTree.path}: ${summarizeGitError(removed.stderr)}`)
       continue
     }

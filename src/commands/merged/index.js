@@ -7,6 +7,7 @@ import { table, truncate } from '../../utils/table.js'
 import * as azure from './azure.js'
 import { promptDate } from './date.js'
 import * as github from './github.js'
+import { watchPublish } from './publish.js'
 
 /**
  * Same shape on both forges.
@@ -32,7 +33,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ from?: string, to?: string, team?: string }} options */
-async function action (options) {
+export async function action (options) {
   const remoteInfo = await getRemoteInfo()
 
   const { name: team, members } = await promptTeam(options.team, remoteInfo)
@@ -49,7 +50,7 @@ async function action (options) {
   const pulls = mergedBetween(await github.fetchMergedPulls({ members, from, to }), from, to)
   render(pulls)
   // the deploys run on GitHub Actions, there is nothing to follow on Azure
-  await github.watchPublish(pulls)
+  await watchPublish(pulls)
 }
 
 /**
@@ -60,7 +61,7 @@ async function action (options) {
  * @param {string} to - 'yyyy-MM-dd'
  * @returns {T[]}
  */
-export function mergedBetween (pulls, from, to) {
+function mergedBetween (pulls, from, to) {
   return pulls
     .filter(pull => pull.mergedAt.slice(0, 10) >= from && pull.mergedAt.slice(0, 10) <= to)
     .sort((left, right) => left.mergedAt.localeCompare(right.mergedAt))

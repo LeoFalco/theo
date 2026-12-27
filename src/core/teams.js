@@ -26,16 +26,14 @@ export async function promptTeam (requested, remoteInfo) {
     ? { listTeams: () => azure.listTeams(remoteInfo), listTeamMembers: (/** @type {Team} */ team) => azure.listTeamMembers(remoteInfo, team.name) }
     : github
 
-  const teams = await source.listTeams()
-  if (teams.length === 0) {
-    console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
-    teams.push(...Object.keys(TEAMS).map(name => ({ name })))
-  } else {
-    teams.sort((a, b) => a.name.localeCompare(b.name))
-  }
+  /** @type {Team[]} */
+  const forgeTeams = (await source.listTeams()).sort((a, b) => a.name.localeCompare(b.name))
+  const isLocal = forgeTeams.length === 0
+  if (isLocal) console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
+  const teams = isLocal ? Object.keys(TEAMS).map(name => ({ name })) : forgeTeams
 
   const team = findTeam(teams, requested) ?? await selectTeam(teams)
-  const members = await source.listTeamMembers(team)
+  const members = isLocal ? [] : await source.listTeamMembers(team)
 
   return { name: team.name, members: (members.length > 0 ? members : [...(TEAMS[team.name] || [])]).sort() }
 }

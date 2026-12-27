@@ -1,10 +1,8 @@
 // @ts-check
 
 import { run } from '../../core/exec.js'
-import { listRefs, listRemoteBranches } from '../../core/git.js'
+import { GIT_CONCURRENCY, listRefs, listRemoteBranches } from '../../core/git.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
-
-export const GIT_CONCURRENCY = 8
 
 /**
  * @typedef {Object} LocalBranch
