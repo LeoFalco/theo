@@ -1,13 +1,12 @@
 // @ts-check
 
 import chalk from 'chalk'
-import inquirer from 'inquirer'
 import { $, run } from '../../core/exec.js'
 import { GIT_CONCURRENCY, applyOrAbort, assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, ownAuthorFilter, resolveDefaultBranch, resolveRef, summarizeGitError, updateBaseBranch } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
-import { promptConfirm } from '../../utils/prompt.js'
+import { promptCheckbox, promptConfirm } from '../../utils/prompt.js'
 import { listLocalBranches } from './local-branches.js'
 import { mergeStateAgainst } from './merge-state.js'
 import { planBranches, printPlan } from './plan.js'
@@ -206,12 +205,10 @@ async function deleteMergedRemoteBranches ({ baseBranch, isProtected, isMine }) 
   }
 
   // No Azure DevOps só dá para deletar branch que você criou: o autor evita escolher às cegas.
-  const { selected } = await inquirer.prompt([{
-    type: 'checkbox',
-    name: 'selected',
-    message: 'Selecione as branches remotas para deletar (as suas vêm primeiro)',
-    choices: merged.map(({ branch, author, mine }) => ({ value: branch, name: mine ? branch : `${branch} ${chalk.dim(`(${author})`)}` }))
-  }])
+  const selected = await promptCheckbox(
+    'Selecione as branches remotas para deletar (as suas vêm primeiro)',
+    merged.map(({ branch, author, mine }) => ({ value: branch, name: mine ? branch : `${branch} ${chalk.dim(`(${author})`)}` }))
+  )
   if (selected.length === 0) return
 
   const rejected = await deleteRemoteBranches(selected)

@@ -1,9 +1,9 @@
 // @ts-check
 
 import assert from 'node:assert'
-import inquirer from 'inquirer'
-import { afterEach, beforeEach, mock, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, mock, test } from 'bun:test'
 import { action as prClean } from '../../src/commands/pr-clean/index.js'
+import { answerPrompts } from '../helpers/prompt.js'
 import { createRepo } from '../helpers/repo.js'
 import { fakeSpawn } from '../helpers/spawn.js'
 
@@ -43,8 +43,7 @@ test('deletes only the branches whose latest pull request is merged and that got
     pull(1, 'develop')
   ]
   fakeSpawn(command => command[0] === 'gh' ? JSON.stringify(pulls) : undefined)
-  spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (([{ choices }]) =>
-    ({ selected: choices.map((/** @type {{ value: string }} */ { value }) => value) })))
+  answerPrompts(({ choices }) => choices.map((/** @type {{ value: string }} */ { value }) => value))
 
   await prClean()
 

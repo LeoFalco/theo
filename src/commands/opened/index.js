@@ -36,7 +36,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ team?: string }} options */
-async function action (options) {
+export async function action (options) {
   const remoteInfo = await getRemoteInfo()
   const provider = remoteInfo?.provider === 'azure' ? azure : github
 

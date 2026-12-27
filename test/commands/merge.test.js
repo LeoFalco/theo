@@ -34,18 +34,20 @@ function fakeForge (mergeSucceeds, branch = 'feat') {
     const line = command.join(' ')
     if (line.startsWith('gh pr merge')) return mergeSucceeds(line) ? '' : { exitCode: 1 }
     if (line.startsWith('gh pr view')) return JSON.stringify({ url: 'u', headRefOid, baseRefName: 'main' })
-    if (line.startsWith('gh run list')) return line.endsWith('queued') ? '[{"databaseId":7}]' : '[]'
+    if (line.startsWith('gh run list')) return command.includes('queued') ? '[{"databaseId":7}]' : '[]'
     return ''
   })
 }
 const branches = () => repo.git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split('\n')
+/** The flags of each attempt, in the order they were made. */
+const mergeAttempts = () => linesOf('gh pr merge').map(line => line.split(' ').slice(3).sort())
 const linesOf = (/** @type {string} */ prefix) => spawn.calls.map(command => command.join(' ')).filter(line => line.startsWith(prefix))
 
 test('falls back from the normal to the auto merge, never to the admin one', async () => {
   fakeForge(command => command.includes('--auto'))
   await merge(options)
 
-  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash --delete-branch', 'gh pr merge --auto --squash --delete-branch'])
+  assert.deepEqual(mergeAttempts(), [['--delete-branch', '--squash'], ['--auto', '--delete-branch', '--squash']])
   assert.deepEqual(branches(), ['feat', 'main'], 'the merge did not happen yet')
 })
 
@@ -53,7 +55,7 @@ test('--admin merges first with admin, then cancels the runs and deletes the loc
   fakeForge(() => true)
   await merge({ ...options, admin: true })
 
-  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --admin --squash --delete-branch'])
+  assert.deepEqual(mergeAttempts(), [['--admin', '--delete-branch', '--squash']])
   assert.deepEqual(linesOf('gh run cancel'), ['gh run cancel 7'])
   assert.deepEqual(branches(), ['main'])
 })
@@ -62,12 +64,12 @@ test('refuses to merge when local HEAD differs from the pull request head', asyn
   fakeForge(() => true)
   repo.commit('unpushed.txt')
   await assert.rejects(merge(options), /push \(or pull\) first/)
-  assert.deepEqual(linesOf('gh pr merge'), [])
+  assert.deepEqual(mergeAttempts(), [])
 })
 
 test('keeps a shared branch after merging it', async () => {
   fakeForge(() => true, 'develop')
   await merge(options)
-  assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash'])
+  assert.deepEqual(mergeAttempts(), [['--squash']])
   assert.deepEqual(branches(), ['develop', 'main'])
 })

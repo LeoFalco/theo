@@ -1,6 +1,6 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
-import { applyOrAbort, currentBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
+import { applyOrAbort, commitsNotIn, currentBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
 
 export function install ({ program }) {
   program
@@ -30,7 +30,7 @@ async function rebuildHomolog ({ initialBranch, defaultBranch }) {
   await $(['git', 'checkout', '--detach', remoteHomolog ? 'origin/homolog' : `origin/${defaultBranch}`])
   await apply(['rebase', `origin/${defaultBranch}`], `rebase homolog onto ${defaultBranch}`)
 
-  for (const commit of pendingCommits(await $(['git', 'cherry', 'HEAD', `refs/heads/${initialBranch}`]))) {
+  for (const commit of await commitsNotIn('HEAD', `refs/heads/${initialBranch}`)) {
     await apply(['cherry-pick', commit], `cherry-pick ${commit} onto homolog`)
   }
 
@@ -47,11 +47,4 @@ async function rebuildHomolog ({ initialBranch, defaultBranch }) {
 async function apply (command, description) {
   const { success, stderr } = await applyOrAbort(command)
   if (!success) throw new UserError(`Could not ${description}, nothing was pushed\n\n${stderr}`)
-}
-
-// `git cherry` marks with "+" the commits whose patch is not on the upstream yet
-function pendingCommits (cherryOutput) {
-  return cherryOutput.split('\n')
-    .filter(line => line.startsWith('+ '))
-    .map(line => line.slice(2))
 }

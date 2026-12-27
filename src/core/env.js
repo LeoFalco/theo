@@ -2,10 +2,7 @@
 
 import { UserError } from './errors.js'
 
-/**
- * Organização do GitHub usada nas consultas de PRs, checks e repositórios.
- * @returns {string}
- */
+/** @returns {string} */
 export function requireGithubOrg () {
   const organization = process.env.GITHUB_ORG
   if (!organization) {

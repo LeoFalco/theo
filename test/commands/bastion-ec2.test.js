@@ -19,7 +19,7 @@ async function sync (IpRanges) {
   /** @type {string[]} */
   const changes = []
   const record = (/** @type {string} */ change) => /** @type {any} */ (({ IpPermissions: [permission] }) => {
-    changes.push(`${change} ${permission.IpRanges.map((/** @type {{ CidrIp: string }} */ { CidrIp }) => CidrIp)}`)
+    changes.push(`${change} ${permission.IpRanges.map((/** @type {{ CidrIp: string, Description?: string }} */ { CidrIp, Description = '' }) => `${CidrIp} ${Description}`.trim())}`)
   })
   const reply = (/** @type {any} */ response) => /** @type {any} */ (() => Promise.resolve(response))
   const group = { GroupId: 'sg-1', GroupName: 'Bastion host (developer)' }
@@ -39,7 +39,7 @@ test('authorizes the current ip before revoking the old ones of this machine, ne
     { CidrIp: '1.1.1.1/32', Description: mine },
     { CidrIp: '3.3.3.3/32', Description: 'bia @ desktop' },
     { CidrIp: '4.4.4.4/32' }
-  ]), ['authorize 2.2.2.2/32', 'revoke 1.1.1.1/32'])
+  ]), [`authorize 2.2.2.2/32 ${mine}`, 'revoke 1.1.1.1/32'])
 })
 
 test('changes nothing when the current ip is already the only one of this machine', async () => {

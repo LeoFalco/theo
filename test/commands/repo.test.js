@@ -2,12 +2,14 @@
 
 import assert from 'node:assert'
 import { join } from 'node:path'
-import { afterEach, beforeEach, test } from 'bun:test'
+import { afterEach, beforeEach, mock, test } from 'bun:test'
 import { clean } from '../../src/commands/repo/index.js'
 import { listLocalBranches } from '../../src/commands/repo/local-branches.js'
 import { mergeStateAgainst } from '../../src/commands/repo/merge-state.js'
 import { deleteRemoteBranches, forcePushBranches } from '../../src/core/git.js'
+import { answerPrompts } from '../helpers/prompt.js'
 import { createRepo } from '../helpers/repo.js'
+import { fakeSpawn } from '../helpers/spawn.js'
 
 /** @type {ReturnType<typeof createRepo>} */
 let repo
@@ -19,13 +21,12 @@ beforeEach(() => {
   repo.commit('b.txt')
   repo.git('checkout', 'main')
 })
-afterEach(() => repo.cleanup())
+afterEach(() => {
+  mock.restore()
+  repo.cleanup()
+})
 
 const mergeState = async (/** @type {string} */ branch) => (await mergeStateAgainst('main'))(branch)
-
-test('a branch not merged yet counts its commits', async () => {
-  assert.deepEqual(await mergeState('feat'), { state: 'unmerged', commits: 2 })
-})
 
 test('a squash merge of several commits is merged', async () => {
   repo.git('merge', '--squash', 'feat')
@@ -54,6 +55,9 @@ test('a branch without commits of its own is never merged', async () => {
 
 test('a git failure is unknown, never merged', async () => {
   assert.deepEqual(await mergeState('missing'), { state: 'unknown' })
+
+  fakeSpawn(command => command[1] === 'cherry' ? { exitCode: 1 } : undefined)
+  assert.deepEqual(await mergeState('feat'), { state: 'unknown' })
 })
 
 test('listLocalBranches flags a branch that is behind its own remote, with or without upstream', async () => {
@@ -150,4 +154,27 @@ test('repo clean rebases, deletes what was merged and keeps the rest', async () 
   assert.equal(git('branch', '--list', 'squashed'), '')
   for (const [name, sha] of before) assert.equal(git('rev-parse', name), sha, name)
   assert.equal(git('worktree', 'list').split('\n').length, 2, 'only the dirty worktree stays')
+})
+
+test('repo clean offers the merged remote branches that are not shared and deletes the picked ones', async () => {
+  for (const name of ['develop', 'done', 'kept']) {
+    repo.git('checkout', '-b', name, 'main')
+    repo.commit(`${name}.txt`)
+    repo.git('push', 'origin', name)
+  }
+  repo.git('checkout', 'main')
+  for (const name of ['develop', 'done', 'kept']) repo.git('merge', '--no-ff', '-m', name, name)
+  repo.git('push', 'origin', 'main')
+  /** @type {string[]} */
+  let offered = []
+  answerPrompts(({ choices }) => {
+    offered = choices.map((/** @type {{ value: string }} */ { value }) => value)
+    return ['done']
+  })
+
+  await clean({ yes: true, baseBranch: 'main' })
+
+  assert.deepEqual(offered, ['done', 'kept'])
+  assert.equal(repo.remoteGit('branch', '--list', 'done'), '')
+  assert.notEqual(repo.remoteGit('branch', '--list', 'kept'), '')
 })

@@ -1,12 +1,12 @@
 // @ts-check
 
-import inquirer from 'inquirer'
 import { $, run } from '../../core/exec.js'
 import { deleteRemoteBranches, isSharedBranch, listRemoteBranches, resolveDefaultBranch, resolveRef } from '../../core/git.js'
 import { listPullRequests } from '../../core/github.js'
 import { info, warn } from '../../core/log.js'
 import { latestByBranch } from '../../core/pulls.js'
 import { withProgress } from '../../utils/progress.js'
+import { promptCheckbox } from '../../utils/prompt.js'
 
 /**
  * @param {Object} param
@@ -54,12 +54,10 @@ export async function action () {
 
   for (const { branch, sha } of mergedBranches) await deleteLocalBranch(branch, sha)
 
-  const { selected } = await inquirer.prompt([{
-    type: 'checkbox',
-    name: 'selected',
-    message: 'Select remote branches to delete',
-    choices: mergedBranches.map(({ branch, url }) => ({ name: `${branch} (${url})`, value: branch, checked: true }))
-  }])
+  const selected = await promptCheckbox(
+    'Select remote branches to delete',
+    mergedBranches.map(({ branch, url }) => ({ name: `${branch} (${url})`, value: branch, checked: true }))
+  )
 
   if (selected.length === 0) {
     info('No remote branches selected for deletion.')

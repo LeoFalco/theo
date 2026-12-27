@@ -32,8 +32,6 @@ export function addDays (day, amount) {
 }
 
 /**
- * Resolves the 'today' and 'yesterday' keywords to a day in America/Sao_Paulo.
- *
  * @param {string} value
  * @returns {string | null} 'yyyy-MM-dd', or null when the value is not a keyword
  */

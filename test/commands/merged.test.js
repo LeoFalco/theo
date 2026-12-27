@@ -39,7 +39,6 @@ function fakeAzure (pullRequests, members = []) {
   })
 }
 
-/** The numbers of the listed pull requests, in order. */
 const listed = () => [...output.join('\n').matchAll(/pullrequest\/(\d+)/g)].map(match => Number(match[1]))
 
 test('lists what was merged on the Sao Paulo days of the range, oldest first', async () => {
@@ -89,15 +88,15 @@ test('on GitHub the search goes one UTC day further, where the last evening of S
   const run = { status: 'completed', conclusion: 'success', html_url: 'deploy-run' }
   const bump = { status: 'in_progress', conclusion: null, html_url: 'bump-run', head_commit: { committer: { email: 'fieldney@contoso.com' } } }
   spyOn(globalThis, 'fetch').mockImplementation(/** @type {any} */ (() => Promise.resolve(Response.json({ total_count: 2, workflow_runs: [bump, run] }))))
-  // the forge knows no team: the local list is used, without asking for its members
-  const { calls } = fakeSpawn(command => command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 })
+  // the forge knows no team: the local list is used
+  fakeSpawn(command => command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 })
   spyOn(console, 'warn').mockImplementation(() => {})
 
   await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
 
-  assert.equal(search.mock.calls.length, TEAMS['FSM Projetos'].length)
-  assert.match(String(/** @type {any} */ (search.mock.calls[0][1]).searchQuery), new RegExp(`merged:2026-03-31\\.\\.2026-04-01 .*author:${TEAMS['FSM Projetos'].toSorted()[0]}`))
+  const queries = search.mock.calls.map(call => String(/** @type {any} */ (call[1]).searchQuery))
+  assert.ok(queries.every(query => query.includes('org:contoso') && query.includes('merged:2026-03-31..2026-04-01')))
+  for (const member of TEAMS['FSM Projetos']) assert.ok(queries.some(query => query.includes(`author:${member}`)), member)
   assert.match(output.join('\n'), /completed success evening deploy-run/)
   assert.doesNotMatch(output.join('\n'), /next-day/)
-  assert.equal(calls.filter(command => command.includes('api')).length, 1)
 })

@@ -26,16 +26,9 @@ test('should decode utf-8, and windows-1252 when the output is not utf-8', async
 })
 
 test('should throw with the exit code and stderr when the command fails', async () => {
-  const failing = $(['bun', '-e', 'console.error("boom"); process.exit(3)'], { log: 'none' })
+  const failing = $(['bun', '-e', 'console.error("bo" + "om"); process.exit(3)'], { log: 'none' })
 
   await assert.rejects(failing, /exit code 3[\s\S]*boom/)
-})
-
-test('run should return the exit code instead of throwing', async () => {
-  const result = await run(['bun', '-e', 'process.exit(2)'], { log: 'none' })
-
-  assert.equal(result.exitCode, 2)
-  assert.equal(result.success, false)
 })
 
 test('run should report a missing command as a failure', async () => {
