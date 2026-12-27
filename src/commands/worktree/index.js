@@ -1,8 +1,9 @@
 // @ts-check
 
 import { $, run } from '../../core/exec.js'
-import { info, warn } from '../../core/log.js'
+import { heading, info, success, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
+import { plural } from '../../utils/plural.js'
 import { promptConfirm } from '../../utils/prompt.js'
 import { extractLockPid, isProcessAlive } from './lock.js'
 
@@ -29,12 +30,11 @@ export async function action(options) {
   const removable = removableWorkTrees(workTrees)
 
   if (removable.length === 0) {
-    info('Nenhuma worktree para remover.')
+    info('No worktree to remove')
     return
   }
 
-  console.log('')
-  console.log('Worktrees a remover:')
+  heading('Worktrees to remove')
   for (const workTree of removable) {
     console.log(`  ${workTreeLabel(workTree)}`)
   }
@@ -42,11 +42,11 @@ export async function action(options) {
 
   if (
     !options.yes &&
-    !(await promptConfirm(`Remover ${removable.length} worktree${removable.length === 1 ? '' : 's'}?`, {
+    !(await promptConfirm(`Remove ${plural(removable.length, 'worktree')}?`, {
       default: false
     }))
   ) {
-    info('Cancelado — nada foi removido.')
+    info('Cancelled, nothing was removed')
     return
   }
 
@@ -60,12 +60,12 @@ export async function action(options) {
   const current = workTrees.find(workTree => workTree.isCurrent)
   if (current && !current.isMain) {
     warn(
-      `O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`
+      `The current directory (${current.path}) is a worktree too and was not removed, leave it and run the command again`
     )
   }
 
   if (failed.length > 0) {
-    warn(`Worktrees não removidas (use --force se houver alterações não commitadas): ${failed.join(', ')}`)
+    warn(`Worktrees not removed (use --force if they have uncommitted changes): ${failed.join(', ')}`)
     process.exitCode = 1
   }
 }
@@ -76,30 +76,26 @@ export async function action(options) {
  * @returns {Promise<boolean>} whether it was removed
  */
 async function removeWorkTree(workTree, { force, yes }) {
-  info(`Removendo worktree ${workTreeLabel(workTree)}`)
-
   const holder = workTree.locked ? lockHolder(workTree) : null
   if (holder) {
-    if (
-      !yes &&
-      !(await promptConfirm(`Worktree ${workTree.path} ${holder}. Remover mesmo assim?`, { default: false }))
-    ) {
-      warn(`Worktree ${workTree.path} ${holder} — não removida.`)
+    if (!yes && !(await promptConfirm(`Worktree ${workTree.path} ${holder}. Remove it anyway?`, { default: false }))) {
+      warn(`Worktree ${workTree.path} ${holder}, not removed`)
       return false
     }
-    info(`Removendo ${workTree.path} mesmo com o lock ativo, a pedido do usuário`)
+    info(`Removing ${workTree.path} despite its active lock, as requested`)
   }
 
   if (workTree.locked) {
     const unlocked = await run(['git', 'worktree', 'unlock', workTree.path])
     if (!unlocked.success) {
-      warn(`Não foi possível desbloquear ${workTree.path}: ${unlocked.stderr}`)
+      warn(`Could not unlock ${workTree.path}: ${unlocked.stderr}`)
       return false
     }
   }
 
   const removed = await run(['git', 'worktree', 'remove', workTree.path, ...(force || holder ? ['--force'] : [])])
-  if (!removed.success) warn(`Não foi possível remover ${workTree.path}: ${removed.stderr}`)
+  if (removed.success) success(`Removed worktree ${workTreeLabel(workTree)}`)
+  else warn(`Could not remove ${workTree.path}: ${removed.stderr}`)
   return removed.success
 }
 
@@ -110,9 +106,9 @@ async function removeWorkTree(workTree, { force, yes }) {
 function lockHolder({ path, lockReason }) {
   const pid = extractLockPid(lockReason)
   if (pid === undefined)
-    return `está bloqueada (${lockReason || 'sem motivo informado'}) e não foi possível identificar o processo dono`
-  if (isProcessAlive(pid)) return `está em uso por um processo ativo (pid ${pid})`
+    return `is locked (${lockReason || 'no reason given'}) and the process that owns it could not be identified`
+  if (isProcessAlive(pid)) return `is in use by a running process (pid ${pid})`
 
-  info(`Lock obsoleto detectado em ${path} (pid ${pid} não está mais em execução) — desbloqueando`)
+  info(`Unlocking ${path}, its lock is stale (pid ${pid} is not running anymore)`)
   return null
 }

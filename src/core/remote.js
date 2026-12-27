@@ -74,7 +74,7 @@ export async function getRemoteInfo() {
 export async function requireRemoteInfo() {
   const remoteInfo = await getRemoteInfo()
   if (!remoteInfo)
-    throw new UserError('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
+    throw new UserError('Could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
   return remoteInfo
 }
 

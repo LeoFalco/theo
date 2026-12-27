@@ -1,9 +1,11 @@
 // @ts-check
 
 import chalk from 'chalk'
+import { heading, info } from '../../core/log.js'
 import { authorLabel } from '../../core/pulls.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { promptTeam } from '../../core/teams.js'
+import { plural } from '../../utils/plural.js'
 import { table, truncate } from '../../utils/table.js'
 import * as azure from './azure.js'
 import * as github from './github.js'
@@ -45,7 +47,7 @@ export async function action(options) {
   const pulls = await provider.fetchOpenedPulls({ remoteInfo: /** @type {any} */ (remoteInfo), members })
   const currentUser = await provider.currentUser()
 
-  console.log(`${pulls.length} pull request(s) abertos do time ${team}`)
+  info(`${plural(pulls.length, 'open pull request')} of team ${team}`)
 
   render({ pulls, currentUser })
 }
@@ -53,16 +55,41 @@ export async function action(options) {
 const checksPassed = (/** @type {OpenedPull} */ { ci }) => ci === 'approved' || ci === 'none'
 
 /**
- * What a pull request needs to be published: one column per gate, on both tables.
- * @type {Array<{ header: string, shortHeader: string, passed: (pull: OpenedPull) => boolean | undefined }>}
+ * What a pull request needs to be published: one column per gate, on both tables, and what its author does without it.
+ * @type {Array<{ header: string, shortHeader: string, tip: string, passed: (pull: OpenedPull) => boolean | undefined }>}
  */
 const GATES = [
-  { header: 'Draft', shortHeader: 'Draft', passed: pull => pull.ready },
-  { header: 'Mergeable', shortHeader: 'Merge', passed: pull => pull.mergeable },
-  { header: 'Checks', shortHeader: 'Check', passed: checksPassed },
-  { header: 'Review', shortHeader: 'Review', passed: pull => pull.approved },
-  { header: 'Approved', shortHeader: 'Approve', passed: pull => pull.notRejected },
-  { header: 'Quality', shortHeader: 'Qa', passed: pull => pull.quality }
+  {
+    header: 'Draft',
+    shortHeader: 'Draft',
+    tip: 'Draft: mark it as ready for review when it is',
+    passed: pull => pull.ready
+  },
+  {
+    header: 'Mergeable',
+    shortHeader: 'Merge',
+    tip: 'Not mergeable: resolve the conflicts and rebase',
+    passed: pull => pull.mergeable
+  },
+  {
+    header: 'Checks',
+    shortHeader: 'Check',
+    tip: 'Checks not passed: wait for the CI, or read its logs if it failed',
+    passed: checksPassed
+  },
+  { header: 'Review', shortHeader: 'Review', tip: 'Not approved: ask for a review', passed: pull => pull.approved },
+  {
+    header: 'Approved',
+    shortHeader: 'Approve',
+    tip: 'Changes requested: address the comments and ask for a new review',
+    passed: pull => pull.notRejected
+  },
+  {
+    header: 'Quality',
+    shortHeader: 'Qa',
+    tip: 'Not approved by quality: ask the quality team for a review',
+    passed: pull => pull.quality
+  }
 ]
 
 /**
@@ -89,8 +116,7 @@ function render({ pulls, currentUser }) {
     return Number(left > right) - Number(left < right) || b.age - a.age
   })
 
-  console.log('')
-  console.log('PRs abertos')
+  heading('Open pull requests')
   console.log(
     table(
       [
@@ -109,41 +135,37 @@ function render({ pulls, currentUser }) {
     .filter(pull => String(pull.author.login).toLowerCase() === currentUser.toLowerCase())
     .sort((left, right) => score(right) - score(left) || right.age - left.age)
 
-  console.log('')
-  console.log('Meus PRs')
+  heading('My pull requests')
   console.log(table([['Url', pull => pull.url], ['Title', pull => pull.title], ...gateColumns('shortHeader')], myPulls))
+  printTips(myPulls)
 
-  console.log('')
-  console.log('PRs abertos por membro')
+  heading('Open pull requests by member')
   console.log(
     table(
       [
-        ['Membro', member => member.author],
-        ['PRs abertos', member => member.count],
-        ['Idade do mais velho (dias)', member => member.oldestAge]
+        ['Member', member => member.author],
+        ['Open PRs', member => member.count],
+        ['Oldest (days)', member => member.oldestAge]
       ],
       memberStats(pulls)
     )
   )
 
-  console.log('')
-  console.log('Quantidade de prs abertos: ', pulls.length.toFixed(0))
-  console.log(`Idade média: ${averageAge(pulls)} dias corridos`)
-  console.log('Cada autor tem a responsabilidade zelar pelo seu pr até que ele seja publicado')
-  console.log('Oque fazer em cada caso:')
-  console.log(
-    'Meu pr não está aprovado: Verificar os comentários e corrigir o que for necessário, solicitar revisão novamente'
-  )
-  console.log('Meu pr não está margeável: Verificar os conflitos e fazer o rebase')
-  console.log('Meu pr não está ready: Verificar se o pr está marcado como draft e desmarcar se for o caso')
-  console.log('Meu pr não passou nos checks: Verificar os logs da ci e corrigir o que for necessário')
-  console.log(
-    'Meu pr não está aprovado pela qualidade: Verificar com o time de qualidade o que precisa ser corrigido, ajustar e solicitar revisão novamente'
-  )
-  console.log('Nota para os membros do time:')
-  console.log(
-    'Lembre-se de revisar os prs dos colegas, pois a revisão de código é uma prática importante para manter a qualidade do código'
-  )
+  heading('Summary')
+  console.log(`Open pull requests: ${pulls.length}`)
+  console.log(`Average age: ${plural(averageAge(pulls), 'calendar day')}`)
+}
+
+/**
+ * One line per gate that some of the pull requests did not pass.
+ * @param {OpenedPull[]} pulls
+ */
+function printTips(pulls) {
+  for (const { tip, passed } of GATES) {
+    // undefined when the forge does not have the gate
+    const numbers = pulls.filter(pull => passed(pull) === false).map(pull => `#${pull.url.split('/').at(-1)}`)
+    if (numbers.length > 0) console.log(`  ${tip} (${numbers.join(', ')})`)
+  }
 }
 
 /** @param {OpenedPull} pull */
@@ -169,5 +191,5 @@ function memberStats(pulls) {
  */
 function averageAge(pulls) {
   if (pulls.length === 0) return 0
-  return (pulls.reduce((sum, pull) => sum + pull.age, 0) / pulls.length).toFixed(0)
+  return Math.round(pulls.reduce((sum, pull) => sum + pull.age, 0) / pulls.length)
 }

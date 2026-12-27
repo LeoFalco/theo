@@ -5,7 +5,6 @@ import packageJSON from '../package.json'
 import chalk from 'chalk'
 import { UserError } from './core/errors.js'
 import { error, info } from './core/log.js'
-const { red } = chalk
 
 try {
   const program = new Commander().name('theo').version(packageJSON.version).description(packageJSON.description)
@@ -14,10 +13,10 @@ try {
 } catch (err) {
   // inquirer rejects with ExitPromptError on Ctrl+C
   if (err.name === 'ExitPromptError') {
-    info(err.message)
+    info('Cancelled')
+    process.exitCode = 1
   } else {
-    error(red(err.message))
-    if (!(err instanceof UserError)) error(err.stack)
+    error(err.message)
+    if (!(err instanceof UserError) || process.env.THEO_DEBUG) console.error(chalk.gray(err.stack))
   }
-  process.exitCode = 1
 }

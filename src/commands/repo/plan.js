@@ -1,10 +1,11 @@
 // @ts-check
 
 import chalk from 'chalk'
-import { info, warn } from '../../core/log.js'
+import { heading, info, warn } from '../../core/log.js'
 import { workTreeLabel } from '../../core/worktrees.js'
+import { plural } from '../../utils/plural.js'
 
-const { bold, cyan, dim, green, red, yellow } = chalk
+const { cyan, dim, green, red, yellow } = chalk
 
 /**
  * O que acontece com a branch remota depois do rebase: `pushed` ou `skipped` é a mensagem de cada caso.
@@ -15,18 +16,18 @@ const { bold, cyan, dim, green, red, yellow } = chalk
 
 /** @type {Record<'update' | 'create' | 'gone' | 'foreign', PushMode>} */
 const PUSH_MODES = {
-  update: { title: 'Rebase + force-push', color: cyan, pushed: 'force-push feito' },
-  create: { title: 'Rebase + push (cria a branch remota)', color: green, pushed: 'branch remota criada' },
+  update: { title: 'Rebase + force-push', color: cyan, pushed: 'force-pushed' },
+  create: { title: 'Rebase + push (creates the remote branch)', color: green, pushed: 'remote branch created' },
   // foi deletada no remote de propósito, recriá-la ressuscitaria uma branch já mergeada
   gone: {
-    title: 'Rebase local, sem push (branch remota foi deletada)',
+    title: 'Local rebase, no push (the remote branch was deleted)',
     color: yellow,
-    skipped: 'a branch remota foi deletada'
+    skipped: 'the remote branch was deleted'
   },
   foreign: {
-    title: 'Rebase local, sem push (último commit de outra pessoa)',
+    title: 'Local rebase, no push (last commit by someone else)',
     color: yellow,
-    skipped: 'o último commit é de outra pessoa'
+    skipped: 'the last commit is by someone else'
   }
 }
 
@@ -55,9 +56,9 @@ export function planBranches({ branches, baseBranch, isMine }) {
   for (const { merge, ...branch } of branches) {
     if (branch.behind) {
       // O force-push apagaria os commits que só existem no remote.
-      warn(`${branch.name}: está atrás de origin/${branch.name} — branch mantida como estava`)
+      warn(`${branch.name}: behind origin/${branch.name}, kept as it was`)
     } else if (merge.state === 'unknown') {
-      warn(`${branch.name}: não foi possível comparar com ${baseBranch} — branch mantida como estava`)
+      warn(`${branch.name}: could not be compared with ${baseBranch}, kept as it was`)
     } else if (merge.state === 'unmerged') {
       plan.rebase.push({
         name: branch.name,
@@ -67,7 +68,7 @@ export function planBranches({ branches, baseBranch, isMine }) {
       })
     } else if (merge.state === 'no-own-commits' && !branch.gone) {
       // Só o upstream `gone` separa uma branch mergeada por fast-forward de uma recém-criada.
-      info(`${branch.name}: nenhum commit fora de ${baseBranch} — branch mantida como estava`)
+      info(`${branch.name}: no commit outside ${baseBranch}, kept as it was`)
     } else {
       plan.delete.push(branch.name)
     }
@@ -78,20 +79,17 @@ export function planBranches({ branches, baseBranch, isMine }) {
 
 /** @param {{ plan: Plan, baseBranch: string, defaultBranch: string }} params */
 export function printPlan({ plan, baseBranch, defaultBranch }) {
-  console.log('')
-  console.log(bold(`Plano de limpeza — base: ${baseBranch}`), dim(`(branch de produção protegida: ${defaultBranch})`))
+  heading(`Cleanup plan, base: ${baseBranch} ${dim(`(protected production branch: ${defaultBranch})`)}`)
 
   for (const mode of Object.values(PUSH_MODES)) {
     const items = plan.rebase.filter(item => item.push === mode)
     printGroup(
       mode.color(mode.title),
-      items.map(
-        ({ name, commits }) => `${name} ${dim(`(${commits} commit${commits === 1 ? '' : 's'} fora de ${baseBranch})`)}`
-      )
+      items.map(({ name, commits }) => `${name} ${dim(`(${plural(commits, 'commit')} outside ${baseBranch})`)}`)
     )
   }
-  printGroup(red(`Deletar local (nenhum commit fora de ${baseBranch})`), plan.delete)
-  printGroup(red('Remover worktree'), plan.worktrees.map(workTreeLabel))
+  printGroup(red(`Delete local (no commit outside ${baseBranch})`), plan.delete)
+  printGroup(red('Remove worktree'), plan.worktrees.map(workTreeLabel))
 
   console.log('')
 }

@@ -2,27 +2,29 @@
 
 import chalk from 'chalk'
 import { requireGithubOrg } from '../../core/env.js'
+import { error, heading, info, success, warn } from '../../core/log.js'
 import { getOctokit } from '../../core/octokit.js'
+import { plural } from '../../utils/plural.js'
+
+const DEPLOYED = ['success', 'skipped', 'neutral']
 
 /**
  * Follows the deploy workflow of every repository that got a merge, until all of them finish.
  * @param {Array<{ repository: string, baseRefName: string, url: string }>} pulls - oldest first
  */
 export async function watchPublish(pulls) {
-  console.log('Iniciando pooling de publicação')
-  console.log('')
-
   const owner = requireGithubOrg()
   const watched = [...Map.groupBy(pulls, pull => pull.repository).values()]
     .map(([oldest]) => ({ ...oldest, isPublishing: true, run: undefined }))
     .sort((a, b) => a.repository.localeCompare(b.repository))
 
-  console.log('Repositórios alterados:')
+  heading('Changed repositories')
   for (const { repository } of watched) {
-    console.log(' -', repository)
+    console.log(`  ${repository}`)
   }
 
   console.log('')
+  info('Waiting for the deploys to finish...')
 
   const deadline = Date.now() + 5 * 60 * 1000
 
@@ -41,22 +43,20 @@ export async function watchPublish(pulls) {
     }
 
     if (watched.every(pull => !pull.isPublishing)) {
-      console.log('')
-      console.log(new Date().toISOString(), 'All jobs are completed!')
-      console.log('')
+      const failed = watched.filter(({ run }) => run && !DEPLOYED.includes(run.conclusion)).length
+      if (failed > 0) error(`${plural(failed, 'deploy')} failed`)
+      else success('All deploys finished')
       break
     }
     if (Date.now() >= deadline) {
-      console.log('')
-      console.log(new Date().toISOString(), 'Gave up waiting for the jobs after 5 minutes')
-      console.log('')
+      warn('Gave up waiting for the deploys after 5 minutes')
       break
     }
-    console.log(new Date().toISOString(), 'Some PRs are still being published waiting...')
     await Bun.sleep(1000)
 
-    // moveCursor only exists when stdout is a terminal
-    process.stdout.moveCursor?.(0, -(watched.length + 1))
+    // moveCursor and clearScreenDown only exist when stdout is a terminal
+    process.stdout.moveCursor?.(0, -watched.length)
+    process.stdout.clearScreenDown?.()
   }
 }
 

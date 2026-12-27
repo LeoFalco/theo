@@ -3,7 +3,8 @@
 import { requireGithubOrg } from './env.js'
 import { $, run } from './exec.js'
 import { getOctokit } from './octokit.js'
-import { warn } from './log.js'
+import { info, trace, warn } from './log.js'
+import { plural } from '../utils/plural.js'
 
 /**
  * Every pull request of a search, with the fields the caller selects.
@@ -41,10 +42,10 @@ export async function searchTeamPullRequests({ members, qualifiers, selection })
   const results = await Promise.all(
     members.map(async member => {
       const searchQuery = `is:pr org:${organization} ${qualifiers} author:${member}`
-      console.log(`Query [${member}]:`, searchQuery)
+      trace(searchQuery)
       const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
 
-      console.log(`${member}: ${pulls.length} pull requests encontrados`)
+      info(`${member}: ${plural(pulls.length, 'pull request')} found`)
 
       return pulls
     })
@@ -52,7 +53,7 @@ export async function searchTeamPullRequests({ members, qualifiers, selection })
 
   const pulls = results.flat()
 
-  console.log(`Total: ${pulls.length} pull requests encontrados para o time.`)
+  info(`Total: ${plural(pulls.length, 'pull request')} found`)
 
   // the author of a deleted account is null
   return pulls.map(pull => ({ ...pull, author: { login: pull.author?.login, name: pull.author?.name } }))
@@ -205,7 +206,7 @@ async function queryList(path) {
  */
 export async function findPushRun(commitSha) {
   for (let attempt = 0; attempt <= 3; attempt++) {
-    if (attempt > 0) warn(`Failed to get url, retrying ${attempt}`)
+    if (attempt > 0) warn(`Could not find the run, retrying (${attempt})`)
     await Bun.sleep(1000)
     const [pushRun] = await $(
       ['gh', 'run', 'list', '--commit', commitSha, '--event', 'push', '--json', 'databaseId,url,name'],

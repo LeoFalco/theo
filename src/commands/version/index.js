@@ -1,6 +1,5 @@
 import { $ } from '../../core/exec.js'
 import chalk from 'chalk'
-import { info } from '../../core/log.js'
 import packageJSON from '../../../package.json'
 
 const { cyan } = chalk
@@ -16,9 +15,9 @@ async function action() {
 
   const [hash, author, date, message] = lastCommit.split('\n')
 
-  info(`${cyan('Version')} : ${packageJSON.version}`)
-  info(`${cyan('Author')}  : ${author}`)
-  info(`${cyan('Date')}    : ${date}`)
-  info(`${cyan('Hash')}    : ${hash}`)
-  info(`${cyan('Message')} : ${message}`)
+  console.log(`${cyan('Version')} : ${packageJSON.version}`)
+  console.log(`${cyan('Author')}  : ${author}`)
+  console.log(`${cyan('Date')}    : ${date}`)
+  console.log(`${cyan('Hash')}    : ${hash}`)
+  console.log(`${cyan('Message')} : ${message}`)
 }

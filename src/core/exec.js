@@ -1,6 +1,9 @@
 // @ts-check
 
 import chalk from 'chalk'
+import { UserError } from './errors.js'
+import { trace } from './log.js'
+
 const { gray } = chalk
 
 /**
@@ -28,12 +31,15 @@ export async function run(command, { log = 'spinner', stdio = 'pipe', cwd } = {}
   const commandLine = command.join(' ')
 
   // importar o ora é lento
-  const spinner = log === 'spinner' ? (await import('ora')).default({ text: commandLine }).start() : null
-  if (log === 'line') console.log(gray('>'), commandLine)
+  const spinner = log === 'spinner' ? (await import('ora')).default({ text: commandLine }) : null
+  // outside a terminal it would print the command twice, when it starts and when it ends
+  if (spinner?.isEnabled) spinner.start()
+  if (log === 'line') trace(commandLine)
 
   const result = await spawn(command, { stdio, cwd })
 
-  if (result.success) spinner?.succeed()
+  // gray, so that the outcome messages stand out
+  if (result.success) spinner?.stopAndPersist({ symbol: gray('✔'), text: gray(commandLine) })
   else spinner?.fail()
 
   return result
@@ -49,7 +55,9 @@ export async function $(command, { json = false, ...options } = {}) {
   const { success, exitCode, stdout, stderr } = await run(command, options)
 
   if (!success) {
-    throw new Error(`Command failed with exit code ${exitCode}: ${command.join(' ')}${stderr ? `\n\n${stderr}` : ''}`)
+    throw new UserError(
+      `Command failed with exit code ${exitCode}: ${command.join(' ')}${stderr ? `\n\n${stderr}` : ''}`
+    )
   }
 
   return json ? JSON.parse(stdout) : stdout

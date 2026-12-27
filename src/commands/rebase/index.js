@@ -10,7 +10,7 @@ import {
   resolveDefaultBranch,
   updateBaseBranch
 } from '../../core/git.js'
-import { info, warn } from '../../core/log.js'
+import { info, success, warn } from '../../core/log.js'
 import { listWorkTrees } from '../../core/worktrees.js'
 
 export function install({ program }) {
@@ -46,12 +46,14 @@ export async function action(options) {
   const isMerged = hadOwnCommits && Number(await $(['git', 'rev-list', '--count', `${baseBranch}..HEAD`])) === 0
   if (isMerged) {
     if (isSharedBranch(branch, defaultBranch)) return
-    info('Current branch is already merged, deleting it')
+    info(`${branch} is already merged, deleting it`)
     await $(['git', 'checkout', baseBranch])
     await $(['git', 'branch', '-D', branch])
+    success(`Deleted local branch ${branch}`)
     return
   }
 
+  success(`Rebased ${branch} onto ${baseBranch}`)
   if (options.push) await push(branch, options)
 }
 
@@ -61,10 +63,13 @@ async function push(branch, { force }) {
 
   if (!isMine(author)) {
     if (!force) {
-      throw new UserError(`You are not the author of the branch ${branch}, skipping push, use --force to override`)
+      throw new UserError(
+        `You are not the author of the last commit of ${branch}, not pushed: use --force to push anyway`
+      )
     }
-    warn(`You are not the author of the branch ${branch}, but pushing anyway`)
+    warn(`You are not the author of the last commit of ${branch}, pushing anyway`)
   }
 
   await forcePush(branch)
+  success(`Pushed branch ${branch}`)
 }

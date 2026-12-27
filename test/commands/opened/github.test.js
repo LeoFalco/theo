@@ -68,6 +68,19 @@ test('shows the gates of each pull request, the quality one being an approval of
   assert.equal(marks(row('pull-2')), '✓✕✓✕✕✕')
 })
 
+test('tells what to do about my pull requests only, one line per problem', async () => {
+  const conflicting = { ...openPull, mergeable: 'CONFLICTING' }
+  const row = await list([
+    openPull,
+    { ...conflicting, url: 'https://x/pull/2' },
+    { ...conflicting, url: 'https://x/pull/3' },
+    { ...conflicting, url: 'https://x/pull/4', isDraft: true, author: { login: 'ana', name: 'Ana' } }
+  ])
+
+  assert.equal(row('Not mergeable:')?.trim(), 'Not mergeable: resolve the conflicts and rebase (#2, #3)')
+  assert.equal(row('Draft:'), undefined)
+})
+
 test('leaves out the pull requests labeled to wait', async () => {
   const row = await list([openPull, { ...openPull, url: 'pull-2', labels: { nodes: [{ name: 'Wait deploy' }] } }])
   assert.ok(row('pull-1'))

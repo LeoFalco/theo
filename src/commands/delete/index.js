@@ -1,6 +1,6 @@
 import { $, run } from '../../core/exec.js'
 import { currentBranch, refuseSharedBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
-import { info, warn } from '../../core/log.js'
+import { info, success, warn } from '../../core/log.js'
 
 export function install({ program }) {
   program
@@ -35,12 +35,12 @@ async function deleteLocal(kind, exists, command) {
   }
 
   await $(command)
-  info(`Deleted local ${kind}`)
+  success(`Deleted local ${kind}`)
 }
 
 async function deleteRemote(kind, exists, ref, requested) {
   if (!requested) {
-    if (exists) info(`Remote ${kind} exists, but not deleting because --remote flag was not set`)
+    if (exists) info(`Remote ${kind} kept, use --remote to delete it too`)
     return
   }
 
@@ -50,9 +50,10 @@ async function deleteRemote(kind, exists, ref, requested) {
   }
 
   await $(['git', 'push', 'origin', `:${ref}`, '--no-verify'])
-  info(`Deleted remote ${kind}`)
+  success(`Deleted remote ${kind}`)
 }
 
 async function remoteTagExists(name) {
-  return (await run(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${name}`])).success
+  return (await run(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${name}`], { log: 'none' }))
+    .success
 }

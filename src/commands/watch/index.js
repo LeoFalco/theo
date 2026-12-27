@@ -12,7 +12,7 @@ async function action(options) {
   const { databaseId, url, name } = await findPushRun(await headCommit())
 
   if (options.web) {
-    info(`Opening ${url} in browser`)
+    info(`Opening ${url} in the browser`)
     await open(url)
   } else {
     info(`Watching run ${name}`)

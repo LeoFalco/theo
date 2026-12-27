@@ -1,6 +1,6 @@
 import { $ } from '../../core/exec.js'
 import { refuseSharedBranch, resolveDefaultBranch } from '../../core/git.js'
-import { info } from '../../core/log.js'
+import { success } from '../../core/log.js'
 
 const PREVIEW_BRANCH = 'preview'
 
@@ -17,5 +17,5 @@ export async function action(branch = PREVIEW_BRANCH) {
   if (branch !== PREVIEW_BRANCH) refuseSharedBranch(branch, await resolveDefaultBranch(), 'force-push to')
 
   await $(['git', 'push', 'origin', `HEAD:refs/heads/${branch}`, '-f', '--no-verify'])
-  info(`branch "${branch}" pushed`)
+  success(`Pushed HEAD to ${branch}`)
 }

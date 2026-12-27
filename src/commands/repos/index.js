@@ -3,7 +3,9 @@
 import chalk from 'chalk'
 import { $, run } from '../../core/exec.js'
 import { requireGithubOrg } from '../../core/env.js'
+import { heading, warn } from '../../core/log.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
+import { plural } from '../../utils/plural.js'
 import { table } from '../../utils/table.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +40,7 @@ async function action() {
   const mergeableRepos = await fetchMergeableRepos(org)
 
   if (mergeableRepos.length === 0) {
-    console.log(chalk.yellow(`Nenhum repositório da org ${org} com permissão de merge`))
+    warn(`No repository of ${org} you can merge into`)
     return
   }
 
@@ -52,7 +54,7 @@ async function action() {
 
   if (rows.some(row => row.failed)) {
     console.log('')
-    console.log(chalk.dim('Snapshot nao atualizado: alguma consulta ao Dependabot falhou.'))
+    warn('Snapshot not updated, a Dependabot query failed')
     return
   }
   await Bun.write(SNAPSHOT_PATH, JSON.stringify(totals))
@@ -63,8 +65,7 @@ async function action() {
  * @param {Counts | null} previous
  */
 function printSummary(totals, previous) {
-  console.log('')
-  console.log(chalk.cyan('Vulnerabilidades (total):'))
+  heading('Vulnerabilities (total)')
 
   for (const { key, color } of SEVERITIES) {
     const delta = formatDelta(totals[key], previous?.[key])
@@ -195,7 +196,7 @@ async function countVulnerabilities(org, repo) {
  */
 function formatVulnerabilities({ permission, counts }) {
   if (permission !== ADMIN) return chalk.dim('-')
-  if (counts === null) return chalk.dim('n/d')
+  if (counts === null) return chalk.dim('n/a')
   if (counts.total === 0) return chalk.green('0')
 
   const breakdown = SEVERITIES.filter(({ key }) => counts[key] > 0)
@@ -212,12 +213,12 @@ function printTable(rows) {
     table(
       [
         ['Repo', row => row.repo],
-        ['Permissão', row => row.permission],
-        ['Vulnerabilidades', formatVulnerabilities]
+        ['Permission', row => row.permission],
+        ['Vulnerabilities', formatVulnerabilities]
       ],
       rows
     )
   )
   console.log('')
-  console.log(chalk.dim(`${rows.length} repositórios`))
+  console.log(chalk.dim(plural(rows.length, 'repository', 'repositories')))
 }

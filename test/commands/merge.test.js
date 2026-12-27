@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore()
   repo.cleanup()
+  process.exitCode = 0
 })
 
 /**
@@ -76,4 +77,16 @@ test('keeps a shared branch after merging it', async () => {
   await merge(options)
   assert.deepEqual(mergeAttempts(), [['--squash']])
   assert.deepEqual(branches(), ['develop', 'main'])
+})
+
+test('exits with 1 when no merge works', async () => {
+  fakeForge(() => false)
+  await merge(options)
+  assert.equal(process.exitCode, 1)
+})
+
+test('exits with 0 when auto-merge takes over', async () => {
+  fakeForge(command => command.includes('--auto'))
+  await merge(options)
+  assert.equal(process.exitCode || 0, 0)
 })

@@ -1,5 +1,6 @@
 // @ts-check
 
+import { heading, info } from '../../core/log.js'
 import { authorLabel } from '../../core/pulls.js'
 import { getRemoteInfo } from '../../core/remote.js'
 import { promptTeam } from '../../core/teams.js'
@@ -37,10 +38,10 @@ export async function action(options) {
   const remoteInfo = await getRemoteInfo()
 
   const { name: team, members } = await promptTeam(options.team, remoteInfo)
-  const from = await promptDate('inicial', options.from)
-  const to = await promptDate('final', options.to)
+  const from = await promptDate('start', options.from)
+  const to = await promptDate('end', options.to)
 
-  console.log('Analisando PRs do time', team, 'entre', from, 'e', to)
+  info(`Looking for pull requests of team ${team} merged between ${from} and ${to}`)
 
   if (remoteInfo?.provider === 'azure') {
     render(mergedBetween(await azure.fetchMergedPulls({ remoteInfo, members }), from, to))
@@ -69,8 +70,7 @@ function mergedBetween(pulls, from, to) {
 
 /** @param {MergedPull[]} pulls */
 function render(pulls) {
-  console.log('')
-  console.log('PRs publicados')
+  heading('Merged pull requests')
   console.log(
     table(
       [

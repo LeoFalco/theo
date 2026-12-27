@@ -9,8 +9,9 @@ import {
   resolveRef
 } from '../../core/git.js'
 import { listPullRequests } from '../../core/github.js'
-import { info, warn } from '../../core/log.js'
+import { info, success, warn } from '../../core/log.js'
 import { latestByBranch } from '../../core/pulls.js'
+import { plural } from '../../utils/plural.js'
 import { withProgress } from '../../utils/progress.js'
 import { promptCheckbox } from '../../utils/prompt.js'
 
@@ -31,11 +32,11 @@ export async function action() {
   )
 
   if (remoteBranches.length === 0) {
-    info('No remote branches to check.')
+    info('No remote branches to check')
     return
   }
 
-  info(`Checking ${remoteBranches.length} remote branches for merged PRs...`)
+  info(`Checking ${plural(remoteBranches.length, 'remote branch', 'remote branches')} for merged PRs...`)
 
   // shortcut: só os 1000 PRs mais recentes; branch cujo PR é mais antigo fica de fora (não é apagada)
   const pulls = await withProgress('Fetching pull requests...', () => listPullRequests(1000))
@@ -48,7 +49,7 @@ export async function action() {
   })
 
   if (mergedBranches.length === 0) {
-    info('No branches with merged PRs found.')
+    info('No branches with merged PRs found')
     return
   }
 
@@ -64,15 +65,16 @@ export async function action() {
   )
 
   if (selected.length === 0) {
-    info('No remote branches selected for deletion.')
+    info('No remote branches selected, nothing was deleted')
     return
   }
 
   const rejected = await deleteRemoteBranches(selected)
   for (const branch of selected) {
-    if (rejected.has(branch)) warn(`Failed to delete remote branch ${branch}: ${rejected.get(branch)}`)
-    else info(`Deleted remote branch ${branch}`)
+    if (rejected.has(branch)) warn(`Could not delete remote branch ${branch}: ${rejected.get(branch)}`)
+    else success(`Deleted remote branch ${branch}`)
   }
+  if (rejected.size > 0) process.exitCode = 1
 }
 
 /**
@@ -89,7 +91,11 @@ async function deleteLocalBranch(branch, remoteSha) {
     return
   }
 
-  info(`Deleting local branch ${branch}`)
-  const { success, stderr } = await run(['git', 'branch', '-D', branch])
-  if (!success) warn(`Failed to delete local branch ${branch}: ${stderr}`)
+  const deleted = await run(['git', 'branch', '-D', branch])
+  if (deleted.success) {
+    success(`Deleted local branch ${branch}`)
+  } else {
+    warn(`Could not delete local branch ${branch}: ${deleted.stderr}`)
+    process.exitCode = 1
+  }
 }

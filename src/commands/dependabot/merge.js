@@ -3,12 +3,13 @@ import ora from 'ora'
 import { CHECKS_SELECTION, searchPullRequests, summarizeChecks } from '../../core/github.js'
 import { getOctokit } from '../../core/octokit.js'
 import { getRemoteInfo } from '../../core/remote.js'
-import { info } from '../../core/log.js'
+import { error, heading, info, success, warn } from '../../core/log.js'
+import { plural } from '../../utils/plural.js'
 import { withProgress } from '../../utils/progress.js'
 import { promptCheckbox } from '../../utils/prompt.js'
 import { assessRisk } from './risk.js'
 
-const { green, yellow, red, gray, bold } = chalk
+const { green, yellow, red, gray } = chalk
 
 const RISK_COLORS = { low: green, medium: yellow, high: red }
 
@@ -67,7 +68,7 @@ function assessPulls(pulls) {
   const candidates = []
 
   for (const [repoName, prs] of Map.groupBy(pulls, pr => pr.repository.name)) {
-    console.log(`${green('✔')} ${repoName} — ${prs.length} Dependabot PR(s)`)
+    heading(`${repoName} (${plural(prs.length, 'Dependabot PR')})`)
 
     for (const pr of prs) {
       const { status: ci, failed } = summarizeChecks(pr)
@@ -92,7 +93,7 @@ function assessPulls(pulls) {
 export async function mergeAction(options) {
   const current = await getRemoteInfo()
   if (current?.provider !== 'github') {
-    info('Not inside a GitHub repo.')
+    warn('origin is not a GitHub repository')
     return
   }
 
@@ -100,26 +101,23 @@ export async function mergeAction(options) {
   const candidates = assessPulls(await fetchPulls(current, options))
 
   if (candidates.length === 0) {
-    console.log(yellow('\nNo Dependabot PRs found.'))
+    info('No Dependabot PRs found')
     return
   }
 
   const mergeable = candidates.filter(c => c.ci !== 'rejected')
   const skipped = candidates.length - mergeable.length
 
-  if (skipped > 0) {
-    console.log(yellow(`\nSkipped ${skipped} PR(s) with failing CI.\n`))
-  } else {
-    console.log('')
-  }
+  console.log('')
+  if (skipped > 0) warn(`Skipped ${plural(skipped, 'PR')} with failing CI`)
 
   if (mergeable.length === 0) {
-    console.log(yellow('No mergeable PRs remaining.'))
+    info('No mergeable PRs left')
     return
   }
 
   const selected = await promptCheckbox(
-    'Select PRs to approve and merge:',
+    'Select PRs to approve and merge',
     mergeable.map(c => ({
       name: `${c.repo}#${c.pr} ${c.title} ${riskLabel(c)}`,
       value: c,
@@ -128,13 +126,11 @@ export async function mergeAction(options) {
   )
 
   if (selected.length === 0) {
-    console.log(yellow('\nNo PRs selected. Exiting.'))
+    info('No PRs selected, nothing was merged')
     return
   }
 
-  console.log(bold(`\nProcessing ${selected.length} PR(s)...\n`))
-
-  const errored = []
+  let failed = 0
 
   for (const entry of selected) {
     const spinner = ora({ text: `${entry.repo}#${entry.pr} — approving and merging` }).start()
@@ -144,18 +140,11 @@ export async function mergeAction(options) {
       spinner.succeed(`${entry.repo}#${entry.pr} — approved and merged`)
     } catch (err) {
       spinner.fail(`${entry.repo}#${entry.pr} — ${err.message}`)
-      errored.push({ ...entry, error: err.message })
+      failed++
     }
   }
 
-  console.log(bold('\n═══ Summary ═══\n'))
-  console.log(green(`  Merged:   ${selected.length - errored.length}`))
-  console.log(red(`  Errors:   ${errored.length}`))
-
-  if (errored.length > 0) {
-    console.log(bold('\nErrors:'))
-    for (const e of errored) {
-      console.log(red(`  ${e.repo}#${e.pr} — ${e.error}`))
-    }
-  }
+  const merged = `Merged ${selected.length - failed} of ${plural(selected.length, 'PR')}`
+  if (failed > 0) error(`${merged}, see the failures above`)
+  else success(merged)
 }

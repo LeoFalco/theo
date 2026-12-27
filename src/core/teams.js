@@ -4,6 +4,7 @@ import inquirer from 'inquirer'
 import * as azure from './azure.js'
 import * as github from './github.js'
 import { TEAMS } from './constants.js'
+import { warn } from './log.js'
 
 /**
  * @typedef {Object} Team
@@ -33,8 +34,7 @@ export async function promptTeam(requested, remoteInfo) {
   /** @type {Team[]} */
   const forgeTeams = (await source.listTeams()).sort((a, b) => a.name.localeCompare(b.name))
   const isLocal = forgeTeams.length === 0
-  if (isLocal)
-    console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
+  if (isLocal) warn('Could not fetch the teams of the organization, using the local list (src/core/constants.js)')
   const teams = isLocal ? Object.keys(TEAMS).map(name => ({ name })) : forgeTeams
 
   const team = findTeam(teams, requested) ?? (await selectTeam(teams))
@@ -52,7 +52,7 @@ function findTeam(teams, requested) {
 
   const target = requested.toLowerCase()
   const team = teams.find(({ name, slug }) => name.toLowerCase() === target || slug?.toLowerCase() === target)
-  if (!team) console.warn(`Time ${requested} não encontrado, por favor selecione um time da lista abaixo`)
+  if (!team) warn(`Team ${requested} not found, select one from the list below`)
   return team
 }
 
@@ -64,7 +64,7 @@ async function selectTeam(teams) {
   const { team } = await inquirer.prompt([
     {
       type: 'select',
-      message: 'Por favor selecione o time que deseja analisar',
+      message: 'Select a team',
       name: 'team',
       choices: teams.map(candidate => ({ name: candidate.name, value: candidate }))
     }

@@ -142,7 +142,7 @@ test('a base that conflicts with origin is left as it was, on the same branch', 
   const main = repo.git('rev-parse', 'main')
   repo.git('checkout', 'feat')
 
-  await assert.rejects(rebase({}), /atualizar main/)
+  await assert.rejects(rebase({}), /Could not update main/)
 
   assert.equal(repo.git('rev-parse', 'main'), main)
   assert.equal(repo.git('status', '--porcelain', '--branch'), '## feat')

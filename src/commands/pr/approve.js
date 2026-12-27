@@ -3,11 +3,11 @@
 import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
 import { run } from '../../core/exec.js'
-import { info } from '../../core/log.js'
+import { info, success } from '../../core/log.js'
 import { approvePullRequest, listPullRequests, pullRequestUrl, showPullRequest } from '../../core/azure.js'
 import { resolveTarget } from './target.js'
 
-const { bold, cyan, green } = chalk
+const { bold, cyan } = chalk
 
 /**
  * @typedef {import('../../core/remote.js').RemoteInfo} RemoteInfo
@@ -36,8 +36,9 @@ export async function approveAction(options) {
 
   const vote = await approvePullRequest(remoteInfo, id)
 
-  console.log(`${green('✓')} approved ${bold(`#${id}`)}${vote?.displayName ? ` as ${vote.displayName}` : ''}`)
-  console.log(`  ${cyan(pullRequestUrl(remoteInfo, id))}`)
+  success(
+    `Approved ${bold(`#${id}`)}${vote?.displayName ? ` as ${vote.displayName}` : ''}\n${cyan(pullRequestUrl(remoteInfo, id))}`
+  )
 }
 
 /**
@@ -54,14 +55,14 @@ async function findPullRequestId(remoteInfo, branch) {
 
   if (pullRequests.length > 1) {
     for (const pullRequest of pullRequests) {
-      info(`  #${pullRequest.pullRequestId} ${pullRequest.title}`)
+      info(`#${pullRequest.pullRequestId} ${pullRequest.title}`)
     }
-    throw new UserError(`branch '${branch}' has more than one active pull request, inform the number`)
+    throw new UserError(`Branch ${branch} has more than one active pull request, pass the number`)
   }
 
   if (!pullRequests.length) {
     throw new UserError(
-      `no active pull request found for branch '${branch}' in ${remoteInfo.project}/${remoteInfo.repository}`
+      `No active pull request found for branch ${branch} in ${remoteInfo.project}/${remoteInfo.repository}`
     )
   }
 
@@ -84,7 +85,7 @@ async function assertInRepository(remoteInfo, pullRequestId) {
   const expected = `${remoteInfo.project}/${remoteInfo.repository}`
   // azure names are case-insensitive
   if (actual.toLowerCase() !== expected.toLowerCase()) {
-    throw new UserError(`pull request #${pullRequestId} belongs to ${actual}, not to ${expected}`)
+    throw new UserError(`Pull request #${pullRequestId} belongs to ${actual}, not to ${expected}`)
   }
 
   return pullRequestId

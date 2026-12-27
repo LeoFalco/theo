@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore()
   setSystemTime()
+  process.exitCode = 0
 })
 
 const leo = { displayName: 'Leo Falco', uniqueName: 'LEO@contoso.com' }
@@ -122,4 +123,9 @@ test('on GitHub the search goes one UTC day further, where the last evening of S
     )
   assert.match(output.join('\n'), /completed success evening deploy-run/)
   assert.doesNotMatch(output.join('\n'), /next-day/)
+  assert.equal(process.exitCode || 0, 0)
+
+  run.conclusion = 'failure'
+  await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
+  assert.equal(process.exitCode, 1, 'a deploy failed')
 })

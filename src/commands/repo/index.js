@@ -18,7 +18,7 @@ import {
   summarizeGitError,
   updateBaseBranch
 } from '../../core/git.js'
-import { info, warn } from '../../core/log.js'
+import { info, success, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 import { promptCheckbox, promptConfirm } from '../../utils/prompt.js'
@@ -78,11 +78,11 @@ export async function clean(options) {
   const plan = { ...planBranches({ branches, baseBranch, isMine }), worktrees: removableWorkTrees(workTrees) }
 
   if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
-    info(`Nenhuma branch local para rebasear ou deletar em relação a ${baseBranch}`)
+    info(`No local branch to rebase or delete against ${baseBranch}`)
   } else {
     printPlan({ plan, baseBranch, defaultBranch })
-    if (!options.yes && !(await promptConfirm('Aplicar esse plano?', { default: false }))) {
-      info('Cancelado — nada foi alterado.')
+    if (!options.yes && !(await promptConfirm('Apply this plan?', { default: false }))) {
+      info('Cancelled, nothing was changed')
       return
     }
   }
@@ -101,7 +101,8 @@ export async function clean(options) {
   if (!toDelete.includes(initialBranch)) await run(['git', 'checkout', initialBranch])
 
   if (skipped.length > 0) {
-    warn(`Branches puladas por conflito ou checkout falho (resolva na mão): ${skipped.join(', ')}`)
+    warn(`Branches skipped by a conflict or failed checkout (fix them by hand): ${skipped.join(', ')}`)
+    process.exitCode = 1
   }
 
   await deleteMergedRemoteBranches({ baseBranch, isProtected, isMine })
@@ -131,7 +132,7 @@ async function updateDefaultBranch({ defaultBranch, workTrees }) {
     : await fastForward(defaultBranch)
 
   if (!result.success) {
-    warn(`Não foi possível atualizar ${defaultBranch} por fast-forward — deixando como está`)
+    warn(`Could not fast-forward ${defaultBranch}, kept as it was`)
   }
 }
 
@@ -146,19 +147,19 @@ async function rebaseAndPush(items, baseBranch) {
   for (const item of items) {
     const checkout = await run(['git', 'checkout', item.name])
     if (!checkout.success) {
-      warn(`PULADA ${item.name}: não foi possível fazer checkout — branch mantida como estava`)
+      warn(`${item.name}: skipped, could not check it out, kept as it was`)
       skipped.push(item.name)
       continue
     }
 
     const rebase = await applyOrAbort(['rebase', baseBranch])
     if (!rebase.success) {
-      warn(`PULADA ${item.name}: conflito no rebase sobre ${baseBranch} — rebase abortado, branch mantida como estava`)
+      warn(`${item.name}: skipped, conflict when rebasing onto ${baseBranch}, kept as it was`)
       skipped.push(item.name)
       continue
     }
 
-    if (item.push.skipped) info(`${item.name}: rebaseada em ${baseBranch}; push pulado porque ${item.push.skipped}`)
+    if (item.push.skipped) success(`${item.name}: rebased onto ${baseBranch}, not pushed because ${item.push.skipped}`)
     else toPush.push(item)
   }
 
@@ -167,9 +168,10 @@ async function rebaseAndPush(items, baseBranch) {
   // Lease: entre o fetch e a confirmação alguém pode ter feito push, e esse trabalho não pode ser sobrescrito.
   const rejected = await forcePushBranches(new Map(toPush.map(item => [item.name, item.remoteSha])))
   for (const { name, push } of toPush) {
-    if (rejected.has(name)) warn(`${name}: rebaseada em ${baseBranch}, mas o push falhou: ${rejected.get(name)}`)
-    else info(`${name}: rebaseada em ${baseBranch} e ${push.pushed}`)
+    if (rejected.has(name)) warn(`${name}: rebased onto ${baseBranch}, but the push failed: ${rejected.get(name)}`)
+    else success(`${name}: rebased onto ${baseBranch} and ${push.pushed}`)
   }
+  if (rejected.size > 0) process.exitCode = 1
   return skipped
 }
 
@@ -180,12 +182,13 @@ async function rebaseAndPush(items, baseBranch) {
 async function removeWorkTrees({ workTrees, isProtected, mergeStateOf }) {
   const merged = []
   for (const workTree of workTrees) {
-    info(`Removendo worktree ${workTreeLabel(workTree)}`)
     const removed = await run(['git', 'worktree', 'remove', workTree.path])
     if (!removed.success) {
-      warn(`Não foi possível remover a worktree ${workTree.path}: ${summarizeGitError(removed.stderr)}`)
+      warn(`Could not remove worktree ${workTree.path}: ${summarizeGitError(removed.stderr)}`)
+      process.exitCode = 1
       continue
     }
+    success(`Removed worktree ${workTreeLabel(workTree)}`)
 
     const { branch } = workTree
     if (!branch || isProtected(branch)) continue
@@ -193,19 +196,23 @@ async function removeWorkTrees({ workTrees, isProtected, mergeStateOf }) {
     const { state } = await mergeStateOf(branch)
     if (state === 'merged') merged.push(branch)
     else if (state !== 'no-own-commits')
-      warn(`${branch}: estava presa em uma worktree e não foi rebaseada — rode repo clean de novo`)
+      warn(`${branch}: was held by a worktree and was not rebased, run theo repo clean again`)
   }
   return merged
 }
 
 /** @param {string[]} branches */
 async function deleteLocalBranches(branches) {
-  if (branches.length === 0) info('Nenhuma branch local para deletar')
+  if (branches.length === 0) info('No local branch to delete')
 
   for (const branch of branches) {
-    info(`Deletando branch local ${branch}`)
     const deleted = await run(['git', 'branch', '-D', branch])
-    if (!deleted.success) warn(`Não foi possível deletar ${branch}: ${deleted.stderr}`)
+    if (deleted.success) {
+      success(`Deleted local branch ${branch}`)
+    } else {
+      warn(`Could not delete local branch ${branch}: ${deleted.stderr}`)
+      process.exitCode = 1
+    }
   }
 }
 
@@ -225,13 +232,13 @@ async function deleteMergedRemoteBranches({ baseBranch, isProtected, isMine }) {
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.branch.localeCompare(b.branch))
 
   if (merged.length === 0) {
-    info('Nenhuma branch remota para deletar')
+    info('No remote branch to delete')
     return
   }
 
   // No Azure DevOps só dá para deletar branch que você criou: o autor evita escolher às cegas.
   const selected = await promptCheckbox(
-    'Selecione as branches remotas para deletar (as suas vêm primeiro)',
+    'Select remote branches to delete (yours come first)',
     merged.map(({ branch, author, mine }) => ({
       value: branch,
       name: mine ? branch : `${branch} ${chalk.dim(`(${author})`)}`
@@ -241,14 +248,14 @@ async function deleteMergedRemoteBranches({ baseBranch, isProtected, isMine }) {
 
   const rejected = await deleteRemoteBranches(selected)
   for (const branch of selected) {
-    if (rejected.has(branch)) warn(`Não foi possível deletar ${branch}: ${rejected.get(branch)}`)
-    else info(`Branch remota ${branch} deletada`)
+    if (rejected.has(branch)) warn(`Could not delete remote branch ${branch}: ${rejected.get(branch)}`)
+    else success(`Deleted remote branch ${branch}`)
   }
 
   if (rejected.size > 0) {
-    warn(`Branches remotas não deletadas: ${[...rejected.keys()].join(', ')}`)
+    process.exitCode = 1
     info(
-      "No Azure DevOps deletar branch exige a permissão 'Force Push', concedida só a quem criou a branch. Peça a quem abriu o PR para deletar."
+      "On Azure DevOps deleting a branch takes the 'Force Push' permission, given only to who created it: ask the author of the pull request"
     )
   }
 }
