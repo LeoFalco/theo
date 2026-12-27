@@ -4,10 +4,14 @@ import { info } from '../../core/log.js'
 
 const BOTS = ['dependabot', 'renovate']
 
-export async function rebaseAction (options) {
+export async function rebaseAction(options) {
   const openPulls = await $(['gh', 'pr', 'list', '--limit', '1000', '--json', 'number,author'], { json: true })
   const pulls = openPulls
-    .map(({ number, author }) => ({ number, login: author.login, bot: BOTS.find(bot => author.login.toLowerCase().includes(bot)) }))
+    .map(({ number, author }) => ({
+      number,
+      login: author.login,
+      bot: BOTS.find(bot => author.login.toLowerCase().includes(bot))
+    }))
     .filter(({ bot }) => bot)
 
   if (pulls.length === 0) {

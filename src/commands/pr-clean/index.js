@@ -1,7 +1,13 @@
 // @ts-check
 
 import { $, run } from '../../core/exec.js'
-import { deleteRemoteBranches, isSharedBranch, listRemoteBranches, resolveDefaultBranch, resolveRef } from '../../core/git.js'
+import {
+  deleteRemoteBranches,
+  isSharedBranch,
+  listRemoteBranches,
+  resolveDefaultBranch,
+  resolveRef
+} from '../../core/git.js'
 import { listPullRequests } from '../../core/github.js'
 import { info, warn } from '../../core/log.js'
 import { latestByBranch } from '../../core/pulls.js'
@@ -12,19 +18,17 @@ import { promptCheckbox } from '../../utils/prompt.js'
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
-  program
-    .command('pr-clean')
-    .description('clean remote branches that have merged PRs')
-    .action(action)
+export function install({ program }) {
+  program.command('pr-clean').description('clean remote branches that have merged PRs').action(action)
 }
 
-export async function action () {
+export async function action() {
   await $(['git', 'fetch', '--all', '--prune'], { stdio: 'inherit' })
 
   const defaultBranch = await resolveDefaultBranch()
-  const remoteBranches = [...await listRemoteBranches()]
-    .filter(([branch]) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/'))
+  const remoteBranches = [...(await listRemoteBranches())].filter(
+    ([branch]) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/')
+  )
 
   if (remoteBranches.length === 0) {
     info('No remote branches to check.')
@@ -75,7 +79,7 @@ export async function action () {
  * @param {string} branch
  * @param {string} remoteSha
  */
-async function deleteLocalBranch (branch, remoteSha) {
+async function deleteLocalBranch(branch, remoteSha) {
   const localSha = await resolveRef(`refs/heads/${branch}`)
   if (!localSha) return
 

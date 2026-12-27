@@ -2,14 +2,11 @@ import { UserError } from '../../core/errors.js'
 import { $ } from '../../core/exec.js'
 import { currentBranch, forcePush, refuseSharedBranch, resolveDefaultBranch } from '../../core/git.js'
 
-export function install ({ program }) {
-  program
-    .command('amend')
-    .description('git amend and push')
-    .action(action)
+export function install({ program }) {
+  program.command('amend').description('git amend and push').action(action)
 }
 
-export async function action () {
+export async function action() {
   const branch = await currentBranch()
   const defaultBranch = await resolveDefaultBranch()
   refuseSharedBranch(branch, defaultBranch, 'amend and force-push')

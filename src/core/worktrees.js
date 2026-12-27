@@ -12,17 +12,19 @@ import { warn } from './log.js'
  * The git worktrees of the current repository. Git lists the main one first.
  * @returns {Promise<WorkTree[]>}
  */
-export async function listWorkTrees () {
+export async function listWorkTrees() {
   const [output, topLevel] = await Promise.all([
     $(['git', 'worktree', 'list', '--porcelain'], { log: 'none' }),
     $(['git', 'rev-parse', '--show-toplevel'], { log: 'none' })
   ])
 
   return output.split('\n\n').map((/** @type {string} */ block, /** @type {number} */ index) => {
-    const fields = new Map(block.split('\n').map((line) => {
-      const [key, ...value] = line.split(' ')
-      return [key, value.join(' ')]
-    }))
+    const fields = new Map(
+      block.split('\n').map(line => {
+        const [key, ...value] = line.split(' ')
+        return [key, value.join(' ')]
+      })
+    )
     const path = String(fields.get('worktree'))
     return {
       path,
@@ -39,7 +41,7 @@ export async function listWorkTrees () {
  * O git recusa remover a worktree principal e a atual. Sem saber qual é a atual, nenhuma é removível.
  * @param {WorkTree[]} workTrees
  */
-export function removableWorkTrees (workTrees) {
+export function removableWorkTrees(workTrees) {
   if (!workTrees.some(workTree => workTree.isCurrent)) {
     warn('Não foi possível identificar a worktree atual — nenhuma worktree será removida')
     return []
@@ -48,6 +50,6 @@ export function removableWorkTrees (workTrees) {
 }
 
 /** @param {WorkTree} workTree */
-export function workTreeLabel ({ path, branch }) {
+export function workTreeLabel({ path, branch }) {
   return branch ? `${path} (${branch})` : path
 }

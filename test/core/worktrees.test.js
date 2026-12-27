@@ -24,8 +24,14 @@ test('only the worktrees that are neither the main nor the current one are remov
 
   const workTrees = await listWorkTrees()
 
-  assert.deepEqual(workTrees.filter(workTree => workTree.isMain || workTree.isCurrent).map(({ branch }) => branch), ['main', 'feat'])
-  assert.deepEqual(removableWorkTrees(workTrees).map(({ path }) => resolve(path)), [join(repo.root, 'other one')])
+  assert.deepEqual(
+    workTrees.filter(workTree => workTree.isMain || workTree.isCurrent).map(({ branch }) => branch),
+    ['main', 'feat']
+  )
+  assert.deepEqual(
+    removableWorkTrees(workTrees).map(({ path }) => resolve(path)),
+    [join(repo.root, 'other one')]
+  )
 })
 
 test('nothing is removable when the current worktree is unknown', async () => {

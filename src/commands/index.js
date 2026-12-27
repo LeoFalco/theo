@@ -11,7 +11,7 @@ const NAMES = [...new Bun.Glob('*/index.js').scanSync(import.meta.dir)].map(path
  * @param {import('commander').Command} param.program
  * @param {string} [param.requested] - first cli argument
  */
-export async function installCommands ({ program, requested }) {
+export async function installCommands({ program, requested }) {
   const names = requested && NAMES.includes(requested) ? [requested] : NAMES
   const commands = await Promise.all(names.map(name => import(`./${name}/index.js`)))
 

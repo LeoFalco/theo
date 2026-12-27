@@ -1,10 +1,8 @@
 import { mergeAction } from './merge.js'
 import { rebaseAction } from './rebase.js'
 
-export function install ({ program }) {
-  const dependabot = program
-    .command('dependabot')
-    .description('manage Dependabot and Renovate PRs')
+export function install({ program }) {
+  const dependabot = program.command('dependabot').description('manage Dependabot and Renovate PRs')
 
   dependabot
     .command('merge')

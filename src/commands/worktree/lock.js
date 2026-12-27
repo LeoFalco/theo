@@ -5,7 +5,7 @@
  * @param {string | undefined} lockReason
  * @returns {number | undefined}
  */
-export function extractLockPid (lockReason) {
+export function extractLockPid(lockReason) {
   const match = /\bpid\s+(\d+)/.exec(lockReason || '')
   return match ? Number(match[1]) : undefined
 }
@@ -15,7 +15,7 @@ export function extractLockPid (lockReason) {
  * @param {number} pid
  * @returns {boolean}
  */
-export function isProcessAlive (pid) {
+export function isProcessAlive(pid) {
   try {
     process.kill(pid, 0)
     return true

@@ -10,8 +10,9 @@
   "scripts": {
     "prepare": "bun --bun husky || true",
     "test": "bun test --timeout 30000",
-    "lint": "bun --bun eslint . --max-warnings 0",
-    "lint:fix": "bun --bun eslint . --fix --max-warnings 0",
+    "lint": "bun --bun eslint . --max-warnings 0 && bun --bun prettier --check \"**/*.js\"",
+    "lint:fix": "bun --bun eslint . --fix --max-warnings 0 && bun --bun prettier --write \"**/*.js\"",
+    "preflight": "bun run --parallel lint test",
     "updates:check": "bun outdated",
     "updates:install": "bun update --latest",
     "dependencies:check": "bunx --bun depcheck",
@@ -19,7 +20,10 @@
     "audit": "bun audit"
   },
   "lint-staged": {
-    "*.js": "bun --bun eslint --fix --max-warnings 0"
+    "*.js": [
+      "bun --bun eslint --fix --max-warnings 0",
+      "bun --bun prettier --write"
+    ]
   },
   "repository": {
     "type": "git",
@@ -39,13 +43,13 @@
   "homepage": "https://github.com/LeoFalco/theo#readme",
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@stylistic/eslint-plugin": "6.1.1",
     "@types/bun": "1.5.0",
     "eslint": "10.17.0",
     "eslint-plugin-import-x": "4.20.4",
     "globals": "17.15.1",
     "husky": "9.1.7",
-    "lint-staged": "17.7.1"
+    "lint-staged": "17.7.1",
+    "prettier": "3.10.3"
   },
   "dependencies": {
     "@aws-sdk/client-ec2": "3.1192.0",

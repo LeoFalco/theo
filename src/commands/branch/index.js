@@ -25,7 +25,7 @@ const PULL_LIMIT = 500
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('branch')
     .description('list local branches with last commit, author, upstream status and pull request')
@@ -34,10 +34,10 @@ export function install ({ program }) {
 }
 
 /** @param {{ json?: boolean }} options */
-export async function action (options) {
+export async function action(options) {
   const branches = await listBranches()
   const pulls = await fetchPulls()
-  const rows = branches.map((branch) => {
+  const rows = branches.map(branch => {
     const pull = pulls.get(branch.name)
     return { ...branch, pull: pull ? { number: pull.number, state: pull.state, url: pull.url } : null }
   })
@@ -50,42 +50,61 @@ export async function action (options) {
   const now = Date.now()
 
   console.log('')
-  console.log(table([
-    ['Branch', row => row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`],
-    ['Último commit', row => truncate(row.subject, SUBJECT_LIMIT)],
-    ['Autor', row => cyan(row.author)],
-    ['Quando', row => dim(formatAge(row.date, now))],
-    ['Remoto', formatRemote],
-    ['PR', row => row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-')],
-    ['Worktree', row => row.worktree ? magenta(shortenHome(row.worktree)) : dim('-')]
-  ], rows))
+  console.log(
+    table(
+      [
+        ['Branch', row => (row.current ? green(bold(`* ${row.name}`)) : `  ${row.name}`)],
+        ['Último commit', row => truncate(row.subject, SUBJECT_LIMIT)],
+        ['Autor', row => cyan(row.author)],
+        ['Quando', row => dim(formatAge(row.date, now))],
+        ['Remoto', formatRemote],
+        [
+          'PR',
+          row => (row.pull ? `${pullLink(row.pull.number, row.pull.url)} ${PULL_STATE[row.pull.state]}` : dim('-'))
+        ],
+        ['Worktree', row => (row.worktree ? magenta(shortenHome(row.worktree)) : dim('-'))]
+      ],
+      rows
+    )
+  )
   console.log('')
   console.log(dim(`${rows.length} branch(es)`))
 }
 
 /** @returns {Promise<Branch[]>} the last committed first */
-async function listBranches () {
-  const rows = await listRefs('refs/heads', ['HEAD', 'refname:lstrip=2', 'subject', 'authorname', 'committerdate:unix', 'upstream:short', 'upstream:track,nobracket', 'worktreepath'])
+async function listBranches() {
+  const rows = await listRefs('refs/heads', [
+    'HEAD',
+    'refname:lstrip=2',
+    'subject',
+    'authorname',
+    'committerdate:unix',
+    'upstream:short',
+    'upstream:track,nobracket',
+    'worktreepath'
+  ])
 
-  return rows.map(([head, name, subject, author, date, upstream, track, worktree]) => ({
-    current: head === '*',
-    name,
-    subject,
-    author,
-    date: Number(date) * 1000,
-    upstream,
-    ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0),
-    behind: Number(track.match(/behind (\d+)/)?.[1] || 0),
-    gone: track === 'gone',
-    worktree
-  })).sort((a, b) => b.date - a.date)
+  return rows
+    .map(([head, name, subject, author, date, upstream, track, worktree]) => ({
+      current: head === '*',
+      name,
+      subject,
+      author,
+      date: Number(date) * 1000,
+      upstream,
+      ahead: Number(track.match(/ahead (\d+)/)?.[1] || 0),
+      behind: Number(track.match(/behind (\d+)/)?.[1] || 0),
+      gone: track === 'gone',
+      worktree
+    }))
+    .sort((a, b) => b.date - a.date)
 }
 
 /**
  * @param {number} date - epoch ms
  * @param {number} now - epoch ms
  */
-function formatAge (date, now) {
+function formatAge(date, now) {
   const minutes = Math.max(0, Math.floor((now - date) / 60000))
   if (minutes < 60) return `${minutes}m`
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
@@ -93,13 +112,13 @@ function formatAge (date, now) {
 }
 
 /** @param {string} path */
-function shortenHome (path) {
+function shortenHome(path) {
   const home = os.homedir()
   return path.startsWith(home) ? `~${path.slice(home.length)}` : path
 }
 
 /** @param {Branch} branch */
-function formatRemote (branch) {
+function formatRemote(branch) {
   if (!branch.upstream) return dim('local')
   if (branch.gone) return red('gone')
 
@@ -120,12 +139,14 @@ const PULL_STATE = {
  * The most recent pull request of each source branch. A failing forge call degrades to no PR column.
  * @returns {Promise<Map<string, BranchPull>>}
  */
-async function fetchPulls () {
+async function fetchPulls() {
   const remoteInfo = await getRemoteInfo()
   if (!remoteInfo) return new Map()
 
   try {
-    return latestByBranch(remoteInfo.provider === 'github' ? await github.listPullRequests(PULL_LIMIT) : await fetchAzurePulls(remoteInfo))
+    return latestByBranch(
+      remoteInfo.provider === 'github' ? await github.listPullRequests(PULL_LIMIT) : await fetchAzurePulls(remoteInfo)
+    )
   } catch (err) {
     warn(`não foi possível buscar os pull requests: ${err instanceof Error ? err.message : err}`)
     return new Map()
@@ -136,13 +157,18 @@ async function fetchPulls () {
  * @param {import('../../core/remote.js').RemoteInfo} remoteInfo
  * @returns {Promise<Array<BranchPull & { branch: string }>>}
  */
-async function fetchAzurePulls (remoteInfo) {
-  const pulls = await listPullRequests(remoteInfo, { fields: ['pullRequestId', 'status', 'isDraft', 'sourceRefName'], status: 'all', top: PULL_LIMIT })
+async function fetchAzurePulls(remoteInfo) {
+  const pulls = await listPullRequests(remoteInfo, {
+    fields: ['pullRequestId', 'status', 'isDraft', 'sourceRefName'],
+    status: 'all',
+    top: PULL_LIMIT
+  })
 
   return pulls.map(pull => ({
     branch: shortRefName(pull.sourceRefName),
     number: pull.pullRequestId,
-    state: pull.status === 'completed' ? 'merged' : pull.status === 'abandoned' ? 'closed' : pull.isDraft ? 'draft' : 'open',
+    state:
+      pull.status === 'completed' ? 'merged' : pull.status === 'abandoned' ? 'closed' : pull.isDraft ? 'draft' : 'open',
     url: pullRequestUrl(remoteInfo, pull.pullRequestId)
   }))
 }

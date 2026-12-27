@@ -56,7 +56,7 @@ test('a branch without commits of its own is never merged', async () => {
 test('a git failure is unknown, never merged', async () => {
   assert.deepEqual(await mergeState('missing'), { state: 'unknown' })
 
-  fakeSpawn(command => command[1] === 'cherry' ? { exitCode: 1 } : undefined)
+  fakeSpawn(command => (command[1] === 'cherry' ? { exitCode: 1 } : undefined))
   assert.deepEqual(await mergeState('feat'), { state: 'unknown' })
 })
 
@@ -91,7 +91,12 @@ test('forcePushBranches reports a branch updated on the remote after the fetch a
   // a fetch after the plan must not make the overwrite acceptable
   repo.git('fetch')
 
-  const rejected = await forcePushBranches(new Map([['feat', planned], ['fresh', '']]))
+  const rejected = await forcePushBranches(
+    new Map([
+      ['feat', planned],
+      ['fresh', '']
+    ])
+  )
 
   assert.match(rejected.get('feat') ?? '', /stale info/)
   assert.equal(rejected.has('fresh'), false)
@@ -137,7 +142,9 @@ test('repo clean rebases, deletes what was merged and keeps the rest', async () 
   git('checkout', '-b', 'squashed', 'main')
   commit('s.txt')
   git('checkout', 'main')
-  const before = new Map(['conflicting', 'behind', 'develop', 'in-worktree'].map(name => [name, git('rev-parse', name)]))
+  const before = new Map(
+    ['conflicting', 'behind', 'develop', 'in-worktree'].map(name => [name, git('rev-parse', name)])
+  )
   git('merge', '--squash', 'squashed')
   git('commit', '-m', 'squashed (#1)')
   commit('shared.txt', 'ours')

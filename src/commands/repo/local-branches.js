@@ -14,13 +14,19 @@ import { mapWithConcurrency } from '../../utils/concurrency.js'
  */
 
 /** @returns {Promise<LocalBranch[]>} */
-export async function listLocalBranches () {
+export async function listLocalBranches() {
   const rows = await listRefs('refs/heads', ['refname:lstrip=2', 'upstream:track', 'authoremail:trim'])
   const remoteBranches = await listRemoteBranches()
 
   return mapWithConcurrency(rows, GIT_CONCURRENCY, async ([name, track, author]) => {
     const remoteSha = remoteBranches.get(name) ?? ''
-    return { name, gone: track.includes('gone'), remoteSha, behind: remoteSha !== '' && await isBehind(name, remoteSha), author }
+    return {
+      name,
+      gone: track.includes('gone'),
+      remoteSha,
+      behind: remoteSha !== '' && (await isBehind(name, remoteSha)),
+      author
+    }
   })
 }
 
@@ -29,7 +35,7 @@ export async function listLocalBranches () {
  * @param {string} name
  * @param {string} remoteSha
  */
-async function isBehind (name, remoteSha) {
+async function isBehind(name, remoteSha) {
   const missing = await run(['git', 'rev-list', '--count', `refs/heads/${name}..${remoteSha}`], { log: 'none' })
   // Se o git falhar, a branch conta como atrás: é o lado que não apaga nada.
   return !missing.success || Number(missing.stdout) > 0

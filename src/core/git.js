@@ -17,7 +17,7 @@ export const GIT_CONCURRENCY = 8
  * `ls-remote --symref origin HEAD` traz só o HEAD, bem menos que `git remote show origin`.
  * @returns {Promise<string>}
  */
-export async function resolveDefaultBranch () {
+export async function resolveDefaultBranch() {
   const remote = await run(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], QUIET)
   const match = remote.stdout.match(/^ref: refs\/heads\/(\S+)\s+HEAD/m)
   if (match) return match[1]
@@ -29,13 +29,23 @@ export async function resolveDefaultBranch () {
 }
 
 /** Branches compartilhadas que nenhum comando rebaseia, sobrescreve ou deleta, além da default do remote. */
-const SHARED_BRANCHES = ['master', 'main', 'develop', 'staging', 'homolog', 'production', 'qa', 'development', 'preview']
+const SHARED_BRANCHES = [
+  'master',
+  'main',
+  'develop',
+  'staging',
+  'homolog',
+  'production',
+  'qa',
+  'development',
+  'preview'
+]
 
 /**
  * @param {string} branch
  * @param {string} defaultBranch - from resolveDefaultBranch
  */
-export function isSharedBranch (branch, defaultBranch) {
+export function isSharedBranch(branch, defaultBranch) {
   return branch === defaultBranch || SHARED_BRANCHES.includes(branch) || branch.startsWith('wiki/')
 }
 
@@ -45,14 +55,14 @@ export function isSharedBranch (branch, defaultBranch) {
  * @param {string} defaultBranch - from resolveDefaultBranch
  * @param {string} operation - what is being refused, e.g. `force-push`
  */
-export function refuseSharedBranch (branch, defaultBranch, operation) {
+export function refuseSharedBranch(branch, defaultBranch, operation) {
   if (isSharedBranch(branch, defaultBranch)) {
     throw new UserError(`Refusing to ${operation} the shared branch ${branch}`)
   }
 }
 
 /** @returns {Promise<string>} the checked out branch */
-export async function currentBranch () {
+export async function currentBranch() {
   // not `rev-parse --abbrev-ref`: it prints `heads/<branch>` when a tag has the same name
   const branch = await $(['git', 'branch', '--show-current'], QUIET)
   if (!branch) throw new UserError('HEAD is detached, check out a branch first')
@@ -60,7 +70,7 @@ export async function currentBranch () {
 }
 
 /** @returns {Promise<string>} */
-export function headCommit () {
+export function headCommit() {
   return $(['git', 'rev-parse', 'HEAD'], QUIET)
 }
 
@@ -68,7 +78,7 @@ export function headCommit () {
  * @param {string} ref - e.g. `refs/heads/main`, `refs/remotes/origin/main`
  * @returns {Promise<string>} its sha, empty when the ref does not exist
  */
-export async function resolveRef (ref) {
+export async function resolveRef(ref) {
   return (await run(['git', 'rev-parse', '--verify', '--quiet', ref], QUIET)).stdout
 }
 
@@ -77,7 +87,7 @@ export async function resolveRef (ref) {
  * unknown owner is never pushed.
  * @returns {Promise<(email: string) => boolean>}
  */
-export async function ownAuthorFilter () {
+export async function ownAuthorFilter() {
   const me = (await run(['git', 'config', 'user.email'], QUIET)).stdout
   return email => me !== '' && email === me
 }
@@ -88,14 +98,15 @@ export async function ownAuthorFilter () {
  * @param {string} head
  * @returns {Promise<string[]>} the commits of `head` whose patch is not on `upstream` yet, oldest first
  */
-export async function commitsNotIn (upstream, head) {
+export async function commitsNotIn(upstream, head) {
   const cherry = await $(['git', 'cherry', upstream, head], QUIET)
-  return cherry.split('\n')
+  return cherry
+    .split('\n')
     .filter((/** @type {string} */ line) => line.startsWith('+ '))
     .map((/** @type {string} */ line) => line.slice(2))
 }
 
-export async function assertCleanWorkingTree () {
+export async function assertCleanWorkingTree() {
   if (await $(['git', 'status', '--porcelain'], QUIET)) {
     throw new UserError('Repo is dirty, please commit or stash changes before running this script')
   }
@@ -106,7 +117,7 @@ export async function assertCleanWorkingTree () {
  * has local commits or is checked out in a worktree.
  * @param {string} branch
  */
-export function fastForward (branch) {
+export function fastForward(branch) {
   return run(['git', 'fetch', '.', `origin/${branch}:${branch}`])
 }
 
@@ -115,7 +126,7 @@ export function fastForward (branch) {
  * @param {string[]} command - e.g. `['rebase', 'main']`
  * @param {{ cwd?: string }} [options]
  */
-export async function applyOrAbort ([operation, ...args], options) {
+export async function applyOrAbort([operation, ...args], options) {
   const result = await run(['git', operation, ...args], options)
   if (!result.success) await run(['git', operation, '--abort'], options)
   return result
@@ -126,7 +137,7 @@ export async function applyOrAbort ([operation, ...args], options) {
  * Commits locais da base são rebaseados, nunca viram merge commit.
  * @param {{ baseBranch: string, workTrees: WorkTree[], initialBranch: string }} params
  */
-export async function updateBaseBranch ({ baseBranch, workTrees, initialBranch }) {
+export async function updateBaseBranch({ baseBranch, workTrees, initialBranch }) {
   const workTree = workTrees.find(({ branch }) => branch === baseBranch)
   if (workTree) {
     // with --separate-git-dir git lists the git dir as the path of the main worktree
@@ -149,7 +160,7 @@ export async function updateBaseBranch ({ baseBranch, workTrees, initialBranch }
  * @param {string} baseBranch
  * @param {string} [cwd]
  */
-async function rebaseOnRemote (baseBranch, cwd) {
+async function rebaseOnRemote(baseBranch, cwd) {
   const local = `refs/heads/${baseBranch}`
   const remote = `refs/remotes/origin/${baseBranch}`
   // sem novidade no origin não há o que rebasear, e um merge local ainda não enviado seria desfeito
@@ -162,15 +173,18 @@ async function rebaseOnRemote (baseBranch, cwd) {
 
   // o fork-point descarta os commits que já estiveram no origin e foram removidos de lá
   const dropped = await commitsNotIn(local, before)
-  if (dropped.length > 0) warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
+  if (dropped.length > 0)
+    warn(`${baseBranch} foi reescrita no origin e perdeu commits locais; a versão anterior é ${before}`)
 }
 
 /**
  * @param {string} baseBranch
  * @param {string} stderr
  */
-function baseUpdateError (baseBranch, stderr) {
-  return new UserError(`Não foi possível atualizar ${baseBranch}: ${stderr || 'conflito no rebase'}. Resolva e rode o comando de novo.`)
+function baseUpdateError(baseBranch, stderr) {
+  return new UserError(
+    `Não foi possível atualizar ${baseBranch}: ${stderr || 'conflito no rebase'}. Resolva e rode o comando de novo.`
+  )
 }
 
 /**
@@ -178,8 +192,17 @@ function baseUpdateError (baseBranch, stderr) {
  * commits of others that were fetched but never integrated.
  * @param {string} branch
  */
-export function forcePush (branch) {
-  return $(['git', 'push', '-u', 'origin', `refs/heads/${branch}`, '--force-with-lease', '--force-if-includes', '--no-verify'])
+export function forcePush(branch) {
+  return $([
+    'git',
+    'push',
+    '-u',
+    'origin',
+    `refs/heads/${branch}`,
+    '--force-with-lease',
+    '--force-if-includes',
+    '--no-verify'
+  ])
 }
 
 /**
@@ -187,18 +210,21 @@ export function forcePush (branch) {
  * @param {string[]} fields - of `git for-each-ref`, e.g. `objectname`, `authoremail:trim`
  * @returns {Promise<string[][]>} the values of the fields, one row per ref
  */
-export async function listRefs (pattern, fields) {
+export async function listRefs(pattern, fields) {
   // %1f, unlike a tab, survives the trim of the output when the last fields are empty and cannot show up in a subject
   const format = fields.map(field => `%(${field})`).join('%1f')
   const output = await $(['git', 'for-each-ref', `--format=${format}`, pattern], QUIET)
-  return output.split('\n').filter(Boolean).map((/** @type {string} */ line) => line.split('\x1f'))
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .map((/** @type {string} */ line) => line.split('\x1f'))
 }
 
 /**
  * @param {string} field - of `git for-each-ref`
  * @returns {Promise<Map<string, string>>} the field of each branch of origin
  */
-export async function listRemoteBranches (field = 'objectname') {
+export async function listRemoteBranches(field = 'objectname') {
   const rows = await listRefs('refs/remotes/origin', ['refname:lstrip=3', field])
   return new Map(rows.filter(([branch]) => branch !== 'HEAD').map(([branch, value]) => [branch, value]))
 }
@@ -207,7 +233,7 @@ export async function listRemoteBranches (field = 'objectname') {
  * @param {string[]} branches
  * @returns {Promise<Map<string, string>>} motivo de cada branch rejeitada
  */
-export function deleteRemoteBranches (branches) {
+export function deleteRemoteBranches(branches) {
   return pushBranches(['--delete'], branches)
 }
 
@@ -215,8 +241,11 @@ export function deleteRemoteBranches (branches) {
  * @param {Map<string, string>} expected - por branch, o sha que o remote deve ter; vazio se ela ainda não existe lá
  * @returns {Promise<Map<string, string>>} motivo de cada branch rejeitada
  */
-export function forcePushBranches (expected) {
-  return pushBranches([...expected].map(([branch, sha]) => `--force-with-lease=refs/heads/${branch}:${sha}`), [...expected.keys()])
+export function forcePushBranches(expected) {
+  return pushBranches(
+    [...expected].map(([branch, sha]) => `--force-with-lease=refs/heads/${branch}:${sha}`),
+    [...expected.keys()]
+  )
 }
 
 /**
@@ -226,8 +255,16 @@ export function forcePushBranches (expected) {
  * @param {string[]} branches
  * @returns {Promise<Map<string, string>>}
  */
-async function pushBranches (flags, branches) {
-  const result = await run(['git', 'push', '--porcelain', '--no-verify', ...flags, 'origin', ...branches.map(branch => `refs/heads/${branch}`)])
+async function pushBranches(flags, branches) {
+  const result = await run([
+    'git',
+    'push',
+    '--porcelain',
+    '--no-verify',
+    ...flags,
+    'origin',
+    ...branches.map(branch => `refs/heads/${branch}`)
+  ])
   /** @type {Map<string, string>} */
   const rejected = new Map()
   // --porcelain traz uma linha `!\t<src>:<dst>\t<motivo>` por ref rejeitada
@@ -245,7 +282,10 @@ async function pushBranches (flags, branches) {
 }
 
 /** @param {string} stderr */
-export function summarizeGitError (stderr) {
-  const lines = stderr.split('\n').map(line => line.trim()).filter(Boolean)
+export function summarizeGitError(stderr) {
+  const lines = stderr
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
   return lines.find(line => line.includes('[remote rejected]')) || lines[0] || 'erro desconhecido'
 }

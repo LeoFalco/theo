@@ -11,11 +11,12 @@ This file provides guidance to AI coding agents (Claude Code, Codex) when workin
 ```bash
 bun run test                # Run all tests (bun:test), with the timeout the git ones need on Windows
 bun test test/path/file.test.js  # Run a single test file
-bun run lint                # Lint with ESLint
-bun run lint:fix            # Auto-fix lint issues
+bun run lint                # Lint with ESLint and check the formatting with Prettier
+bun run lint:fix            # Auto-fix lint issues and format
+bun run preflight           # Lint and tests in parallel, to run before opening a pull request
 ```
 
-The CLI itself is run via `theo <command>` after installation, or directly with `bun src/index.js <command>` during development. The `theo` alias (`scripts/alias.*`) passes `--env-file=~/.theo/.env`: config comes only from theo's own `.env`, and Bun's default of loading the `.env` of the current directory (the user's project) is turned off. Prefer Bun APIs (`import.meta.dir`, `Bun.file`, `Bun.spawn`) over their Node equivalents.
+The CLI itself is run via `theo <command>` after installation, or directly with `bun src/index.js <command>` during development. The `theo` alias (`scripts/alias.*`) passes `--env-file=~/.theo/.env`: config comes only from theo's own `.env`, and Bun's default of loading the `.env` of the current directory (the user's project) is turned off. Prefer Bun APIs (`import.meta.dir`, `Bun.file`, `Bun.spawn`) over their Node equivalents. Before using a Bun API you are not sure about, check its page in the official docs, indexed at https://bun.com/llms.txt.
 
 ## Architecture
 
@@ -60,7 +61,7 @@ Tests check behavior through the exported functions. `test/helpers/repo.js` crea
 
 ## Code Style
 
-ESLint with `@stylistic` — no semicolons, 2-space indentation, single quotes. The husky `pre-commit` hook runs ESLint with `--fix` on the staged files (`lint-staged` in `package.json`); it does not see the files that import them, so CI still lints everything.
+Prettier formats the JavaScript files (`.prettierrc.json`: no semicolons, 2-space indentation, single quotes, 120 columns) and ESLint checks the code, with no formatting rules. The husky `pre-commit` hook runs ESLint with `--fix` and then Prettier on the staged files (`lint-staged` in `package.json`); it does not see the files that import them, so CI still lints everything.
 
 ## Cross-Platform
 

@@ -17,11 +17,20 @@ const pullRequest = {
   targetRefName: 'refs/heads/main',
   mergeStatus: 'succeeded',
   createdBy: { displayName: 'Leonardo Falco', uniqueName: 'leo@contoso.com' },
-  labels: [{ name: 'bug', active: true }, { name: 'antiga', active: false }],
+  labels: [
+    { name: 'bug', active: true },
+    { name: 'antiga', active: false }
+  ],
   reviewers: [],
   repository: { name: 'myrepo', project: { name: 'Projetos' } }
 }
-const fromAna = { ...pullRequest, pullRequestId: 8, title: 'da ana', status: 'completed', createdBy: { displayName: 'Ana', uniqueName: 'ana@contoso.com' } }
+const fromAna = {
+  ...pullRequest,
+  pullRequestId: 8,
+  title: 'da ana',
+  status: 'completed',
+  createdBy: { displayName: 'Ana', uniqueName: 'ana@contoso.com' }
+}
 
 /** @type {Array<Record<string, any>>} */
 let pullRequests
@@ -36,7 +45,7 @@ beforeEach(() => {
     output.push(args.join(' '))
   })
   pullRequests = [pullRequest, fromAna]
-  spawn = fakeSpawn((command) => {
+  spawn = fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     if (command.includes('show')) return JSON.stringify(pullRequests[0])
     if (command.includes('policy')) return '[]'
@@ -48,7 +57,8 @@ afterEach(() => {
   mock.restore()
 })
 
-const approvals = () => spawn.calls.filter(command => command.includes('set-vote')).map(command => command[command.indexOf('--id') + 1])
+const approvals = () =>
+  spawn.calls.filter(command => command.includes('set-vote')).map(command => command[command.indexOf('--id') + 1])
 
 test('approve accepts the number with a leading # and a repository name in another case', async () => {
   await approveAction({ id: ' #7 ', branch: undefined })
@@ -85,7 +95,10 @@ test('view --json prints one pull request by number and the list by branch, acti
 
   const [byNumber, byBranch] = output.map(text => JSON.parse(text))
   assert.equal(byNumber.title, 'ações')
-  assert.deepEqual(byBranch.map((/** @type {any} */ { pullRequestId }) => pullRequestId), [7, 8])
+  assert.deepEqual(
+    byBranch.map((/** @type {any} */ { pullRequestId }) => pullRequestId),
+    [7, 8]
+  )
 })
 
 test('list filters by part of the author name or e-mail, ignoring case', async () => {

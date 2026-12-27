@@ -26,7 +26,8 @@ afterEach(() => {
 })
 
 test('lists the branches with their upstream, worktree and pull request', async () => {
-  const commitAt = (/** @type {string} */ date) => repo.git('-c', `user.name=${date}`, 'commit', '--allow-empty', '-m', `on ${date}`)
+  const commitAt = (/** @type {string} */ date) =>
+    repo.git('-c', `user.name=${date}`, 'commit', '--allow-empty', '-m', `on ${date}`)
   repo.git('checkout', '-b', 'feat')
   repo.git('push', '-u', 'origin', 'feat')
   repo.git('push', 'origin', 'feat:gone')
@@ -36,8 +37,18 @@ test('lists the branches with their upstream, worktree and pull request', async 
   commitAt('later')
   // a tag of the same name must not change the name of the branch
   repo.git('tag', 'feat', 'main')
-  const pulls = [{ number: 5, state: 'OPEN', isDraft: true, headRefName: 'feat', headRefOid: 'a', url: 'u5', isCrossRepository: true }]
-  fakeSpawn((command) => {
+  const pulls = [
+    {
+      number: 5,
+      state: 'OPEN',
+      isDraft: true,
+      headRefName: 'feat',
+      headRefOid: 'a',
+      url: 'u5',
+      isCrossRepository: true
+    }
+  ]
+  fakeSpawn(command => {
     if (command[0] === 'gh') return JSON.stringify(pulls)
     if (command.includes('get-url')) return 'git@github.com:LeoFalco/theo.git'
   })
@@ -48,7 +59,17 @@ test('lists the branches with their upstream, worktree and pull request', async 
   assert.deepEqual([...branches.keys()].sort(), ['feat', 'gone', 'local', 'main'])
   const { date, worktree, ...feat } = branches.get('feat')
   assert.ok(date >= branches.get('main').date)
-  assert.deepEqual(feat, { current: true, name: 'feat', subject: 'on later', author: 'later', upstream: 'origin/feat', ahead: 1, behind: 0, gone: false, pull: { number: 5, state: 'draft', url: 'u5' } })
+  assert.deepEqual(feat, {
+    current: true,
+    name: 'feat',
+    subject: 'on later',
+    author: 'later',
+    upstream: 'origin/feat',
+    ahead: 1,
+    behind: 0,
+    gone: false,
+    pull: { number: 5, state: 'draft', url: 'u5' }
+  })
   assert.equal(resolve(worktree), repo.dir)
   assert.equal(branches.get('gone').gone, true)
   assert.equal(branches.get('local').upstream, '')

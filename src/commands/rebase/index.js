@@ -1,10 +1,19 @@
 import { UserError } from '../../core/errors.js'
 import { $, run } from '../../core/exec.js'
-import { assertCleanWorkingTree, currentBranch, forcePush, isSharedBranch, ownAuthorFilter, refuseSharedBranch, resolveDefaultBranch, updateBaseBranch } from '../../core/git.js'
+import {
+  assertCleanWorkingTree,
+  currentBranch,
+  forcePush,
+  isSharedBranch,
+  ownAuthorFilter,
+  refuseSharedBranch,
+  resolveDefaultBranch,
+  updateBaseBranch
+} from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 import { listWorkTrees } from '../../core/worktrees.js'
 
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('rebase')
     .description('rebase the current branch on top of the default branch')
@@ -14,7 +23,7 @@ export function install ({ program }) {
     .action(action)
 }
 
-export async function action (options) {
+export async function action(options) {
   await assertCleanWorkingTree()
 
   const branch = await currentBranch()
@@ -46,7 +55,7 @@ export async function action (options) {
   if (options.push) await push(branch, options)
 }
 
-async function push (branch, { force }) {
+async function push(branch, { force }) {
   const isMine = await ownAuthorFilter()
   const author = await $(['git', 'log', '-1', '--pretty=format:%ae', 'HEAD'])
 

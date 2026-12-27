@@ -8,18 +8,20 @@ import { join } from 'node:path'
  * A git repository with one commit pushed to a bare `origin`, set as the current directory.
  * @param {string} [defaultBranch]
  */
-export function createRepo (defaultBranch = 'main') {
+export function createRepo(defaultBranch = 'main') {
   const originalCwd = process.cwd()
   // native: only it expands the 8.3 short names of Windows (RUNNER~1), as git does
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'theo-')))
   const remote = join(root, 'remote.git')
   const dir = join(root, 'work')
 
-  const gitAt = (/** @type {string} */ cwd) => (/** @type {string[]} */ ...args) => {
-    const result = Bun.spawnSync(['git', ...args], { cwd })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-    return result.stdout.toString().trim()
-  }
+  const gitAt =
+    (/** @type {string} */ cwd) =>
+    (/** @type {string[]} */ ...args) => {
+      const result = Bun.spawnSync(['git', ...args], { cwd })
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString().trim()
+    }
   const git = gitAt(dir)
 
   const configure = (/** @type {ReturnType<typeof gitAt>} */ run) => {
@@ -56,13 +58,13 @@ export function createRepo (defaultBranch = 'main') {
     commit,
     remoteGit: gitAt(remote),
     /** Another clone of origin, for the pushes of a colleague. */
-    clone () {
+    clone() {
       const path = join(root, 'colleague')
       gitAt(root)('clone', '-q', '-o', 'origin', remote, path)
       configure(gitAt(path))
       return gitAt(path)
     },
-    cleanup () {
+    cleanup() {
       process.chdir(originalCwd)
       rmSync(root, { recursive: true, force: true })
     }

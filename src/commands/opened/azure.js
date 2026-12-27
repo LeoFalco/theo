@@ -1,6 +1,15 @@
 // @ts-check
 
-import { createdByTeam, listPullRequests, pullRequestAuthor, pullRequestUrl, resolveCiStatus, resolveMergeState, summarizeVotes, withPolicyEvaluations } from '../../core/azure.js'
+import {
+  createdByTeam,
+  listPullRequests,
+  pullRequestAuthor,
+  pullRequestUrl,
+  resolveCiStatus,
+  resolveMergeState,
+  summarizeVotes,
+  withPolicyEvaluations
+} from '../../core/azure.js'
 import { ageInDays } from '../../core/pulls.js'
 import { withProgress } from '../../utils/progress.js'
 
@@ -12,10 +21,11 @@ const FIELDS = ['pullRequestId', 'title', 'creationDate', 'mergeStatus', 'isDraf
  * @param {{ remoteInfo: import('../../core/remote.js').RemoteInfo, members: string[] }} params
  * @returns {Promise<Array<import('./index.js').OpenedPull>>}
  */
-export function fetchOpenedPulls ({ remoteInfo, members }) {
+export function fetchOpenedPulls({ remoteInfo, members }) {
   return withProgress('buscando pull requests no Azure DevOps...', async () => {
-    const pullRequests = (await listPullRequests(remoteInfo, { fields: FIELDS, status: 'active' }))
-      .filter(createdByTeam(members))
+    const pullRequests = (await listPullRequests(remoteInfo, { fields: FIELDS, status: 'active' })).filter(
+      createdByTeam(members)
+    )
 
     // the policy evaluations cost one az call per pull request: only for the team's ones
     const details = await withPolicyEvaluations(remoteInfo, pullRequests)
@@ -29,7 +39,7 @@ export function fetchOpenedPulls ({ remoteInfo, members }) {
  * @param {import('../../core/remote.js').RemoteInfo} remoteInfo
  * @returns {import('./index.js').OpenedPull}
  */
-function toOpenedPull (pullRequest, remoteInfo) {
+function toOpenedPull(pullRequest, remoteInfo) {
   const reviews = summarizeVotes(pullRequest.reviewers)
 
   return {

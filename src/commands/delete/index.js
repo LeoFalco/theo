@@ -2,7 +2,7 @@ import { $, run } from '../../core/exec.js'
 import { currentBranch, refuseSharedBranch, resolveDefaultBranch, resolveRef } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('delete')
     .description('delete a branch or tag')
@@ -11,8 +11,8 @@ export function install ({ program }) {
     .action(action)
 }
 
-export async function action (branchOrTagName, { remote }) {
-  const name = (branchOrTagName || '').trim().replace(/^origin\//, '') || await currentBranch()
+export async function action(branchOrTagName, { remote }) {
+  const name = (branchOrTagName || '').trim().replace(/^origin\//, '') || (await currentBranch())
 
   const defaultBranch = await resolveDefaultBranch()
   refuseSharedBranch(name, defaultBranch, 'delete')
@@ -28,7 +28,7 @@ export async function action (branchOrTagName, { remote }) {
   await $(['git', 'remote', 'prune', 'origin'])
 }
 
-async function deleteLocal (kind, exists, command) {
+async function deleteLocal(kind, exists, command) {
   if (!exists) {
     warn(`Local ${kind} does not exist`)
     return
@@ -38,7 +38,7 @@ async function deleteLocal (kind, exists, command) {
   info(`Deleted local ${kind}`)
 }
 
-async function deleteRemote (kind, exists, ref, requested) {
+async function deleteRemote(kind, exists, ref, requested) {
   if (!requested) {
     if (exists) info(`Remote ${kind} exists, but not deleting because --remote flag was not set`)
     return
@@ -53,6 +53,6 @@ async function deleteRemote (kind, exists, ref, requested) {
   info(`Deleted remote ${kind}`)
 }
 
-async function remoteTagExists (name) {
+async function remoteTagExists(name) {
   return (await run(['git', 'ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${name}`])).success
 }

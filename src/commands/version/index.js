@@ -5,15 +5,14 @@ import packageJSON from '../../../package.json'
 
 const { cyan } = chalk
 
-export function install ({ program }) {
-  program
-    .command('version')
-    .description('show detail info of the current version of the CLI')
-    .action(action)
+export function install({ program }) {
+  program.command('version').description('show detail info of the current version of the CLI').action(action)
 }
 
-async function action () {
-  const lastCommit = await $(['git', 'log', '-n', '1', '--format=%H%n%an%n%ad%n%s', '--date=iso'], { cwd: import.meta.dir })
+async function action() {
+  const lastCommit = await $(['git', 'log', '-n', '1', '--format=%H%n%an%n%ad%n%s', '--date=iso'], {
+    cwd: import.meta.dir
+  })
 
   const [hash, author, date, message] = lastCommit.split('\n')
 

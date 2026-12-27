@@ -21,7 +21,7 @@ const SELECTION = `
  * @param {{ members: string[] }} params
  * @returns {Promise<Array<import('./index.js').OpenedPull>>}
  */
-export async function fetchOpenedPulls ({ members }) {
+export async function fetchOpenedPulls({ members }) {
   const pulls = await searchTeamPullRequests({ members, qualifiers: 'is:open sort:created-desc', selection: SELECTION })
 
   return pulls
@@ -35,12 +35,16 @@ export async function fetchOpenedPulls ({ members }) {
       ci: summarizeChecks(pull).status,
       approved: pull.reviewDecision === 'APPROVED',
       notRejected: pull.reviewDecision !== 'CHANGES_REQUESTED',
-      quality: hasLabel(pull, 'publish') || pull.reviews.nodes.some((/** @type {{ author: { login: string } | null }} */ review) => QUALITY_TEAM.includes(review.author?.login)),
+      quality:
+        hasLabel(pull, 'publish') ||
+        pull.reviews.nodes.some((/** @type {{ author: { login: string } | null }} */ review) =>
+          QUALITY_TEAM.includes(review.author?.login)
+        ),
       age: ageInDays(pull.createdAt)
     }))
 }
 
-export async function currentUser () {
+export async function currentUser() {
   const octokit = await getOctokit()
   return (await octokit.rest.users.getAuthenticated()).data.login
 }
@@ -49,6 +53,6 @@ export async function currentUser () {
  * @param {Record<string, any>} pull
  * @param {string} name - matched as a substring, ignoring case
  */
-function hasLabel (pull, name) {
+function hasLabel(pull, name) {
   return pull.labels.nodes.some((/** @type {{ name: string }} */ label) => label.name.toLowerCase().includes(name))
 }

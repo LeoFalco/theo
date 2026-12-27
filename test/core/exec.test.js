@@ -19,10 +19,11 @@ test('should keep separators and spaces of an argument passed as an array', asyn
 
 // az writes windows-1252 when its stdout is a pipe on windows
 test('should decode utf-8, and windows-1252 when the output is not utf-8', async () => {
-  const print = (/** @type {number[]} */ ...bytes) => $(['bun', '-e', `process.stdout.write(Buffer.from([${bytes}]))`], { log: 'none' })
+  const print = (/** @type {number[]} */ ...bytes) =>
+    $(['bun', '-e', `process.stdout.write(Buffer.from([${bytes}]))`], { log: 'none' })
 
   assert.equal(await print(...Buffer.from('ações “x”', 'utf8')), 'ações “x”')
-  assert.equal(await print(0x61, 0xE7, 0xF5, 0x65, 0x73, 0x20, 0x93, 0x78, 0x94), 'ações “x”')
+  assert.equal(await print(0x61, 0xe7, 0xf5, 0x65, 0x73, 0x20, 0x93, 0x78, 0x94), 'ações “x”')
 })
 
 test('should throw with the exit code and stderr when the command fails', async () => {
@@ -37,7 +38,7 @@ test('run should report a missing command as a failure', async () => {
   assert.equal(result.success, false)
 })
 
-function createShim () {
+function createShim() {
   const dir = mkdtempSync(join(tmpdir(), 'theo-'))
   writeFileSync(join(dir, 'theo-shim.cmd'), '@echo %1\r\n')
   return dir

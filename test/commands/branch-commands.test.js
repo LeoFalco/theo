@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 afterEach(() => repo.cleanup())
 
-function advanceMain () {
+function advanceMain() {
   const colleague = repo.clone()
   colleague('commit', '--allow-empty', '-m', 'main moved')
   colleague('push', 'origin', 'main')
@@ -197,7 +197,10 @@ test('delete removes the local branch and tag, and the remote ones only with --r
 
   await del('feat', {})
   assert.equal(repo.git('for-each-ref', 'refs/heads/feat', 'refs/tags/feat'), '')
-  assert.equal(repo.remoteGit('for-each-ref', '--format=%(refname)', 'refs/heads/feat', 'refs/tags/feat'), 'refs/heads/feat\nrefs/tags/feat')
+  assert.equal(
+    repo.remoteGit('for-each-ref', '--format=%(refname)', 'refs/heads/feat', 'refs/tags/feat'),
+    'refs/heads/feat\nrefs/tags/feat'
+  )
 
   await del('origin/feat', { remote: true })
   assert.equal(repo.remoteGit('for-each-ref', 'refs/heads/feat', 'refs/tags/feat'), '')

@@ -29,9 +29,9 @@ const AZURE_FIELDS = [
 ]
 
 const AZURE_VOTE_LABELS = {
-  '10': green('approved'),
-  '5': green('approved with suggestions'),
-  '0': dim('no vote'),
+  10: green('approved'),
+  5: green('approved with suggestions'),
+  0: dim('no vote'),
   '-5': yellow('waiting for author'),
   '-10': red('rejected')
 }
@@ -55,7 +55,7 @@ const AZURE_STATUS_LABELS = {
  * @param {boolean | undefined} options.json
  * @param {string} options.status
  */
-export async function viewAction (options) {
+export async function viewAction(options) {
   const { remoteInfo, pullRequestId, branch } = await resolveTarget(options)
 
   if (remoteInfo.provider === 'github') {
@@ -94,15 +94,18 @@ export async function viewAction (options) {
  * @param {string} target - branch or pull request number, gh accepts both
  * @param {{ web?: boolean, json?: boolean }} options
  */
-async function viewGithubPullRequest (target, options) {
-  const { success } = await run([
-    'gh',
-    'pr',
-    'view',
-    target,
-    ...(options.web ? ['--web'] : []),
-    ...(options.json ? ['--json', GITHUB_JSON_FIELDS] : [])
-  ], { stdio: 'inherit', log: 'none' })
+async function viewGithubPullRequest(target, options) {
+  const { success } = await run(
+    [
+      'gh',
+      'pr',
+      'view',
+      target,
+      ...(options.web ? ['--web'] : []),
+      ...(options.json ? ['--json', GITHUB_JSON_FIELDS] : [])
+    ],
+    { stdio: 'inherit', log: 'none' }
+  )
 
   if (!success) process.exitCode = 1
 }
@@ -112,11 +115,13 @@ async function viewGithubPullRequest (target, options) {
  * @param {string} branch
  * @param {string} status
  */
-async function listBranchPullRequests (remoteInfo, branch, status) {
+async function listBranchPullRequests(remoteInfo, branch, status) {
   const pullRequests = await listPullRequests(remoteInfo, { fields: AZURE_FIELDS, status, sourceBranch: branch })
 
   return pullRequests.sort((left, right) => {
-    return Number(right.status === 'active') - Number(left.status === 'active') || right.pullRequestId - left.pullRequestId
+    return (
+      Number(right.status === 'active') - Number(left.status === 'active') || right.pullRequestId - left.pullRequestId
+    )
   })
 }
 
@@ -126,7 +131,7 @@ async function listBranchPullRequests (remoteInfo, branch, status) {
  * @param {RemoteInfo} remoteInfo
  * @param {AzurePullRequest} pullRequest
  */
-function azureUrl (remoteInfo, { pullRequestId, repository }) {
+function azureUrl(remoteInfo, { pullRequestId, repository }) {
   return pullRequestUrl({ ...remoteInfo, repository: repository.name, project: repository.project.name }, pullRequestId)
 }
 
@@ -134,7 +139,7 @@ function azureUrl (remoteInfo, { pullRequestId, repository }) {
  * @param {AzurePullRequest} pullRequest
  * @param {string} url
  */
-function printAzurePullRequest (pullRequest, url) {
+function printAzurePullRequest(pullRequest, url) {
   const status = AZURE_STATUS_LABELS[pullRequest.status] || pullRequest.status
   const draft = pullRequest.isDraft ? yellow(' draft') : ''
 
@@ -145,9 +150,10 @@ function printAzurePullRequest (pullRequest, url) {
   printField('author', pullRequest.createdBy.displayName)
   printField('created', format(new Date(pullRequest.creationDate), 'dd/MM/yyyy HH:mm'))
   printField('merge', pullRequest.mergeFailureMessage || pullRequest.mergeStatus)
-  printField('auto complete', pullRequest.autoCompleteSetBy?.displayName
-    ? `set by ${pullRequest.autoCompleteSetBy.displayName}`
-    : dim('off'))
+  printField(
+    'auto complete',
+    pullRequest.autoCompleteSetBy?.displayName ? `set by ${pullRequest.autoCompleteSetBy.displayName}` : dim('off')
+  )
   printField('reviewers', formatReviewers(pullRequest.reviewers))
   printField('url', cyan(url))
 }
@@ -156,17 +162,17 @@ function printAzurePullRequest (pullRequest, url) {
  * @param {string} label
  * @param {string | undefined} value
  */
-function printField (label, value) {
+function printField(label, value) {
   if (!value) return
   console.log(`  ${dim(label.padEnd(14))}${value}`)
 }
 
 /** @param {Array<{ displayName: string, vote: number, isRequired?: boolean }> | undefined} reviewers */
-function formatReviewers (reviewers) {
+function formatReviewers(reviewers) {
   if (!reviewers?.length) return dim('none')
 
   return reviewers
-    .map((reviewer) => {
+    .map(reviewer => {
       const vote = AZURE_VOTE_LABELS[String(reviewer.vote)] ?? reviewer.vote
       const required = reviewer.isRequired ? ' *' : ''
       return `${reviewer.displayName}${required} (${vote})`

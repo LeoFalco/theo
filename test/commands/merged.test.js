@@ -30,12 +30,14 @@ const joao = { displayName: 'Joao', uniqueName: 'joao@contoso.com' }
  * @param {Array<{ closedDate: string, createdBy?: typeof leo }>} pullRequests - numbered from 1
  * @param {Array<{ uniqueName?: string, displayName?: string }>} [members]
  */
-function fakeAzure (pullRequests, members = []) {
-  fakeSpawn((command) => {
+function fakeAzure(pullRequests, members = []) {
+  fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     if (command.includes('list-member')) return JSON.stringify(members)
     if (command.includes('team')) return '[{"name":"Outro"},{"name":"Time"}]'
-    return JSON.stringify(pullRequests.map((pull, index) => ({ pullRequestId: index + 1, title: 't', createdBy: leo, ...pull })))
+    return JSON.stringify(
+      pullRequests.map((pull, index) => ({ pullRequestId: index + 1, title: 't', createdBy: leo, ...pull }))
+    )
   })
 }
 
@@ -59,7 +61,11 @@ test('lists what was merged on the Sao Paulo days of the range, oldest first', a
 test('today and yesterday are days of Sao Paulo', async () => {
   // 22:30 of january 1st in Sao Paulo, already january 2nd in UTC
   setSystemTime(new Date('2026-01-02T01:30:00Z'))
-  fakeAzure([{ closedDate: '2026-01-01T12:00:00Z' }, { closedDate: '2025-12-31T12:00:00Z' }, { closedDate: '2025-12-30T12:00:00Z' }])
+  fakeAzure([
+    { closedDate: '2026-01-01T12:00:00Z' },
+    { closedDate: '2025-12-31T12:00:00Z' },
+    { closedDate: '2025-12-30T12:00:00Z' }
+  ])
 
   await merged({ team: 'time', from: 'Yesterday', to: 'today' })
 
@@ -81,22 +87,39 @@ test('the members of a team match by e-mail or name, and a team without members 
 })
 
 test('on GitHub the search goes one UTC day further, where the last evening of Sao Paulo ends, and the deploys are followed', async () => {
-  const pull = (/** @type {string} */ url, /** @type {string} */ mergedAt) =>
-    ({ url, title: 't', mergedAt, baseRefName: 'main', repository: { name: 'r' }, author: null })
+  const pull = (/** @type {string} */ url, /** @type {string} */ mergedAt) => ({
+    url,
+    title: 't',
+    mergedAt,
+    baseRefName: 'main',
+    repository: { name: 'r' },
+    author: null
+  })
   const search = await fakeSearch([pull('next-day', '2026-04-01T03:00:00Z'), pull('evening', '2026-04-01T01:00:00Z')])
   // the version bump after a deploy also starts a run, which is not the deploy of the merge
   const run = { status: 'completed', conclusion: 'success', html_url: 'deploy-run' }
-  const bump = { status: 'in_progress', conclusion: null, html_url: 'bump-run', head_commit: { committer: { email: 'fieldney@contoso.com' } } }
-  spyOn(globalThis, 'fetch').mockImplementation(/** @type {any} */ (() => Promise.resolve(Response.json({ total_count: 2, workflow_runs: [bump, run] }))))
+  const bump = {
+    status: 'in_progress',
+    conclusion: null,
+    html_url: 'bump-run',
+    head_commit: { committer: { email: 'fieldney@contoso.com' } }
+  }
+  spyOn(globalThis, 'fetch').mockImplementation(
+    /** @type {any} */ (() => Promise.resolve(Response.json({ total_count: 2, workflow_runs: [bump, run] })))
+  )
   // the forge knows no team: the local list is used
-  fakeSpawn(command => command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 })
+  fakeSpawn(command => (command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 }))
   spyOn(console, 'warn').mockImplementation(() => {})
 
   await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
 
   const queries = search.mock.calls.map(call => String(/** @type {any} */ (call[1]).searchQuery))
   assert.ok(queries.every(query => query.includes('org:contoso') && query.includes('merged:2026-03-31..2026-04-01')))
-  for (const member of TEAMS['FSM Projetos']) assert.ok(queries.some(query => query.includes(`author:${member}`)), member)
+  for (const member of TEAMS['FSM Projetos'])
+    assert.ok(
+      queries.some(query => query.includes(`author:${member}`)),
+      member
+    )
   assert.match(output.join('\n'), /completed success evening deploy-run/)
   assert.doesNotMatch(output.join('\n'), /next-day/)
 })

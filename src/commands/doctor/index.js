@@ -5,7 +5,12 @@ import { error, info, warn } from '../../core/log.js'
 const AZURE_ONLY = 'it is only needed for Azure DevOps repositories'
 
 const TOOLS = [
-  { name: 'git', required: true, install: 'please install it from https://git-scm.com/downloads', version: /version (\S+)/ },
+  {
+    name: 'git',
+    required: true,
+    install: 'please install it from https://git-scm.com/downloads',
+    version: /version (\S+)/
+  },
   { name: 'gh', required: true, install: 'please install it from https://cli.github.com', version: /version (\S+)/ },
   {
     name: 'az',
@@ -16,14 +21,11 @@ const TOOLS = [
   }
 ]
 
-export function install ({ program }) {
-  program
-    .command('doctor')
-    .description('Check if all required tools are installed')
-    .action(action)
+export function install({ program }) {
+  program.command('doctor').description('Check if all required tools are installed').action(action)
 }
 
-async function action () {
+async function action() {
   let missing = false
 
   for (const { name, required, install, version, extension } of TOOLS) {

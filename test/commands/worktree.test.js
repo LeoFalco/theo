@@ -21,14 +21,18 @@ afterEach(() => {
 
 const branches = () => [...repo.git('worktree', 'list').matchAll(/\[(.+)\]/g)].map(match => match[1])
 
-async function deadPid () {
+async function deadPid() {
   const child = Bun.spawn(['bun', '-e', ''])
   await child.exited
   return child.pid
 }
 
 test('a lock left by a dead process does not hold the worktree, any other one asks first', async () => {
-  const reasons = { dead: `claude session x (pid ${await deadPid()} start Tue)`, alive: `claude session y (pid ${process.pid} start Tue)`, manual: 'do not remove' }
+  const reasons = {
+    dead: `claude session x (pid ${await deadPid()} start Tue)`,
+    alive: `claude session y (pid ${process.pid} start Tue)`,
+    manual: 'do not remove'
+  }
   for (const [name, reason] of Object.entries(reasons)) {
     repo.git('worktree', 'add', join(repo.root, name), '-b', name)
     repo.git('worktree', 'lock', join(repo.root, name), '--reason', reason)

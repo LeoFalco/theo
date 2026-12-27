@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 import { installCommands } from '../../src/commands/index.js'
 
-async function installedNames (/** @type {string | undefined} */ requested) {
+async function installedNames(/** @type {string | undefined} */ requested) {
   const program = new Command()
   await installCommands({ program, requested })
   return program.commands.map(command => command.name())

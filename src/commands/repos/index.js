@@ -29,14 +29,11 @@ const SEVERITIES = [
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
-  program
-    .command('repos')
-    .description('list organization repositories you can merge into')
-    .action(action)
+export function install({ program }) {
+  program.command('repos').description('list organization repositories you can merge into').action(action)
 }
 
-async function action () {
+async function action() {
   const org = requireGithubOrg()
   const mergeableRepos = await fetchMergeableRepos(org)
 
@@ -65,7 +62,7 @@ async function action () {
  * @param {Counts} totals
  * @param {Counts | null} previous
  */
-function printSummary (totals, previous) {
+function printSummary(totals, previous) {
   console.log('')
   console.log(chalk.cyan('Vulnerabilidades (total):'))
 
@@ -75,22 +72,26 @@ function printSummary (totals, previous) {
   }
 
   const totalDelta = formatDelta(totals.total, previous?.total)
-  console.log(
-    `  ${chalk.bold('total'.padEnd(8))} ${chalk.bold(totals.total)}${totalDelta}`
-  )
+  console.log(`  ${chalk.bold('total'.padEnd(8))} ${chalk.bold(totals.total)}${totalDelta}`)
 }
 
 /**
  * @param {string} org
  * @returns {Promise<Array<{ repo: string, permission: string }>>}
  */
-async function fetchMergeableRepos (org) {
+async function fetchMergeableRepos(org) {
   /** @type {any[]} */
-  const repos = await $(['gh', 'api', '--paginate', '/user/repos?affiliation=organization_member'], { json: true, log: 'line' })
+  const repos = await $(['gh', 'api', '--paginate', '/user/repos?affiliation=organization_member'], {
+    json: true,
+    log: 'line'
+  })
 
   return repos
     .filter(({ owner }) => owner.login.toLowerCase() === org.toLowerCase())
-    .map(({ name, permissions }) => ({ repo: name, permission: MERGE_PERMISSIONS.find(permission => permissions[permission]) ?? '' }))
+    .map(({ name, permissions }) => ({
+      repo: name,
+      permission: MERGE_PERMISSIONS.find(permission => permissions[permission]) ?? ''
+    }))
     .filter(({ permission }) => permission)
     .sort((a, b) => a.repo.localeCompare(b.repo))
 }
@@ -101,13 +102,13 @@ async function fetchMergeableRepos (org) {
  * @param {{ repo: string, permission: string }} row
  * @returns {Promise<Row>}
  */
-async function withVulnerabilities (org, row) {
+async function withVulnerabilities(org, row) {
   if (row.permission !== ADMIN) return { ...row, counts: null, failed: false }
-  return { ...row, ...await countVulnerabilities(org, row.repo) }
+  return { ...row, ...(await countVulnerabilities(org, row.repo)) }
 }
 
 /** @param {(severity: Severity) => number} count */
-function bySeverity (count) {
+function bySeverity(count) {
   return /** @type {Record<Severity, number>} */ (Object.fromEntries(SEVERITIES.map(({ key }) => [key, count(key)])))
 }
 
@@ -115,7 +116,7 @@ function bySeverity (count) {
  * @param {Array<{ counts: Counts | null }>} rows
  * @returns {Counts}
  */
-export function sumTotals (rows) {
+export function sumTotals(rows) {
   const sum = (/** @type {keyof Counts} */ key) => rows.reduce((total, { counts }) => total + (counts?.[key] ?? 0), 0)
   return { total: sum('total'), ...bySeverity(sum) }
 }
@@ -125,7 +126,7 @@ export function sumTotals (rows) {
  * @param {number | undefined} previous
  * @returns {string}
  */
-export function formatDelta (current, previous) {
+export function formatDelta(current, previous) {
   if (previous === undefined) return ''
 
   const diff = current - previous
@@ -137,7 +138,7 @@ export function formatDelta (current, previous) {
 const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.json')
 
 /** @returns {Promise<Counts | null>} */
-async function readPreviousTotals () {
+async function readPreviousTotals() {
   try {
     const parsed = await Bun.file(SNAPSHOT_PATH).json()
     if (parsed && typeof parsed.total === 'number') return parsed
@@ -152,7 +153,7 @@ async function readPreviousTotals () {
  * @param {{ counts: Counts | null }} b
  * @returns {number}
  */
-function bySeverityDesc (a, b) {
+function bySeverityDesc(a, b) {
   if (!a.counts) return b.counts ? 1 : 0
   if (!b.counts) return -1
 
@@ -170,8 +171,11 @@ function bySeverityDesc (a, b) {
  * @param {string} repo
  * @returns {Promise<{ counts: Counts | null, failed: boolean }>}
  */
-async function countVulnerabilities (org, repo) {
-  const result = await run(['gh', 'api', '--paginate', `/repos/${org}/${repo}/dependabot/alerts?state=open&per_page=100`], { log: 'line' })
+async function countVulnerabilities(org, repo) {
+  const result = await run(
+    ['gh', 'api', '--paginate', `/repos/${org}/${repo}/dependabot/alerts?state=open&per_page=100`],
+    { log: 'line' }
+  )
 
   if (!result.success) {
     const noData = /HTTP (404|403)/.test(result.stderr)
@@ -180,7 +184,8 @@ async function countVulnerabilities (org, repo) {
 
   /** @type {Array<{ security_advisory: { severity: string } }>} */
   const alerts = JSON.parse(result.stdout)
-  const count = (/** @type {string} */ severity) => alerts.filter(alert => alert.security_advisory.severity === severity).length
+  const count = (/** @type {string} */ severity) =>
+    alerts.filter(alert => alert.security_advisory.severity === severity).length
   return { counts: { total: alerts.length, ...bySeverity(count) }, failed: false }
 }
 
@@ -188,13 +193,12 @@ async function countVulnerabilities (org, repo) {
  * @param {Row} row
  * @returns {string}
  */
-function formatVulnerabilities ({ permission, counts }) {
+function formatVulnerabilities({ permission, counts }) {
   if (permission !== ADMIN) return chalk.dim('-')
   if (counts === null) return chalk.dim('n/d')
   if (counts.total === 0) return chalk.green('0')
 
-  const breakdown = SEVERITIES
-    .filter(({ key }) => counts[key] > 0)
+  const breakdown = SEVERITIES.filter(({ key }) => counts[key] > 0)
     .map(({ key, color }) => color(`${counts[key]} ${key}`))
     .join(', ')
 
@@ -202,13 +206,18 @@ function formatVulnerabilities ({ permission, counts }) {
 }
 
 /** @param {Row[]} rows */
-function printTable (rows) {
+function printTable(rows) {
   console.log('')
-  console.log(table([
-    ['Repo', row => row.repo],
-    ['Permissão', row => row.permission],
-    ['Vulnerabilidades', formatVulnerabilities]
-  ], rows))
+  console.log(
+    table(
+      [
+        ['Repo', row => row.repo],
+        ['Permissão', row => row.permission],
+        ['Vulnerabilidades', formatVulnerabilities]
+      ],
+      rows
+    )
+  )
   console.log('')
   console.log(chalk.dim(`${rows.length} repositórios`))
 }

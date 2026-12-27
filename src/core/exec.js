@@ -24,13 +24,11 @@ const windows1252Decoder = new TextDecoder('windows-1252')
  * @param {ExecOptions} [options]
  * @returns {Promise<ExecResult>}
  */
-export async function run (command, { log = 'spinner', stdio = 'pipe', cwd } = {}) {
+export async function run(command, { log = 'spinner', stdio = 'pipe', cwd } = {}) {
   const commandLine = command.join(' ')
 
   // importar o ora é lento
-  const spinner = log === 'spinner'
-    ? (await import('ora')).default({ text: commandLine }).start()
-    : null
+  const spinner = log === 'spinner' ? (await import('ora')).default({ text: commandLine }).start() : null
   if (log === 'line') console.log(gray('>'), commandLine)
 
   const result = await spawn(command, { stdio, cwd })
@@ -47,7 +45,7 @@ export async function run (command, { log = 'spinner', stdio = 'pipe', cwd } = {
  * @param {ExecOptions & { json?: boolean }} [options] - `json` parses the output
  * @returns {Promise<any>} the stdout
  */
-export async function $ (command, { json = false, ...options } = {}) {
+export async function $(command, { json = false, ...options } = {}) {
   const { success, exitCode, stdout, stderr } = await run(command, options)
 
   if (!success) {
@@ -62,7 +60,7 @@ export async function $ (command, { json = false, ...options } = {}) {
  * @param {{ stdio: 'pipe' | 'inherit', cwd?: string }} options
  * @returns {Promise<ExecResult>}
  */
-async function spawn ([file, ...args], { stdio, cwd }) {
+async function spawn([file, ...args], { stdio, cwd }) {
   let child
   try {
     // Bun.spawn runs a .cmd shim (az on Windows) by path but does not find it through PATH; Bun.which does
@@ -82,7 +80,7 @@ async function spawn ([file, ...args], { stdio, cwd }) {
 }
 
 /** @param {ReadableStream | undefined} stream - unset when the terminal was handed to the command */
-async function read (stream) {
+async function read(stream) {
   return stream ? decode(await new Response(stream).bytes()).trim() : ''
 }
 
@@ -91,7 +89,7 @@ async function read (stream) {
  * anything else falls back to windows-1252.
  * @param {Uint8Array} bytes
  */
-function decode (bytes) {
+function decode(bytes) {
   try {
     return utf8Decoder.decode(bytes)
   } catch {

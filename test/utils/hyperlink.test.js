@@ -23,7 +23,14 @@ test('should link with an osc 8 sequence, or return the text on a terminal witho
 })
 
 test('should keep the table aligned, the escape sequences take no width', () => {
-  const render = () => table([['id', id => hyperlink(id, PULL_REQUEST_URL)], ['title', () => 'title']], ['#42', '#7'])
+  const render = () =>
+    table(
+      [
+        ['id', id => hyperlink(id, PULL_REQUEST_URL)],
+        ['title', () => 'title']
+      ],
+      ['#42', '#7']
+    )
 
   process.env.FORCE_HYPERLINK = '1'
   const linked = render()

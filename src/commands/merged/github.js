@@ -8,7 +8,7 @@ import { addDays, saoPauloDateTime } from './date.js'
  * @param {{ members: string[], from: string, to: string }} params
  * @returns {Promise<Array<import('./index.js').MergedPull & { repository: string, baseRefName: string }>>}
  */
-export async function fetchMergedPulls ({ members, from, to }) {
+export async function fetchMergedPulls({ members, from, to }) {
   // the search evaluates the range in UTC, where the last evening of Sao Paulo is the next day
   const pulls = await searchTeamPullRequests({
     members,

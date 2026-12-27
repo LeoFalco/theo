@@ -8,7 +8,7 @@ import { getOctokit } from '../../core/octokit.js'
  * Follows the deploy workflow of every repository that got a merge, until all of them finish.
  * @param {Array<{ repository: string, baseRefName: string, url: string }>} pulls - oldest first
  */
-export async function watchPublish (pulls) {
+export async function watchPublish(pulls) {
   console.log('Iniciando pooling de publicação')
   console.log('')
 
@@ -33,7 +33,11 @@ export async function watchPublish (pulls) {
         pull.isPublishing = pull.run !== undefined && pull.run.status !== 'completed'
       }
 
-      console.log([coloredStatus(pull.run?.status), coloredConclusion(pull.run?.conclusion)].join(' '), pull.url, pull.run?.html_url)
+      console.log(
+        [coloredStatus(pull.run?.status), coloredConclusion(pull.run?.conclusion)].join(' '),
+        pull.url,
+        pull.run?.html_url
+      )
     }
 
     if (watched.every(pull => !pull.isPublishing)) {
@@ -59,7 +63,7 @@ export async function watchPublish (pulls) {
 /**
  * @param {{ owner: string, repo: string, branch: string }} params
  */
-async function latestWorkflowRun ({ owner, repo, branch }) {
+async function latestWorkflowRun({ owner, repo, branch }) {
   const octokit = await getOctokit()
   const { data } = await octokit.rest.actions.listWorkflowRunsForRepo({ owner, repo, branch, per_page: 2, page: 1 })
   // fieldney@ commits the version bump after each deploy, its run is not the deploy of the merge
@@ -67,14 +71,14 @@ async function latestWorkflowRun ({ owner, repo, branch }) {
 }
 
 /** @param {string | undefined} status */
-function coloredStatus (status) {
+function coloredStatus(status) {
   if (status === 'in_progress') return chalk.yellow(status)
   if (status === 'completed') return chalk.green(status)
   return chalk.blue(status)
 }
 
 /** @param {string | null | undefined} conclusion */
-function coloredConclusion (conclusion) {
+function coloredConclusion(conclusion) {
   if (conclusion === 'success') return chalk.green(conclusion)
   if (conclusion === 'skipped') return chalk.gray(conclusion)
   if (conclusion === null) return chalk.yellow('pending')

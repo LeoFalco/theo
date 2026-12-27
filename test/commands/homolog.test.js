@@ -80,7 +80,7 @@ test('does not overwrite a homolog pushed while it was being rebuilt', async () 
   colleague('commit', '--allow-empty', '-m', 'theirs')
   repo.git('checkout', '-b', 'feat')
   repo.commit('a.txt')
-  fakeSpawn((command) => {
+  fakeSpawn(command => {
     if (command[1] === 'push') colleague('push', 'origin', 'HEAD:homolog')
     return undefined
   })

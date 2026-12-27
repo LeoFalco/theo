@@ -2,7 +2,22 @@
 
 import chalk from 'chalk'
 import { $, run } from '../../core/exec.js'
-import { GIT_CONCURRENCY, applyOrAbort, assertCleanWorkingTree, currentBranch, deleteRemoteBranches, fastForward, forcePushBranches, isSharedBranch, listRemoteBranches, ownAuthorFilter, resolveDefaultBranch, resolveRef, summarizeGitError, updateBaseBranch } from '../../core/git.js'
+import {
+  GIT_CONCURRENCY,
+  applyOrAbort,
+  assertCleanWorkingTree,
+  currentBranch,
+  deleteRemoteBranches,
+  fastForward,
+  forcePushBranches,
+  isSharedBranch,
+  listRemoteBranches,
+  ownAuthorFilter,
+  resolveDefaultBranch,
+  resolveRef,
+  summarizeGitError,
+  updateBaseBranch
+} from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
 import { listWorkTrees, removableWorkTrees, workTreeLabel } from '../../core/worktrees.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
@@ -20,7 +35,7 @@ import { planBranches, printPlan } from './plan.js'
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('repo')
     .description('repo commands')
@@ -32,7 +47,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ baseBranch?: string, yes?: boolean }} options */
-export async function clean (options) {
+export async function clean(options) {
   await assertCleanWorkingTree()
 
   const initialBranch = await currentBranch()
@@ -41,7 +56,8 @@ export async function clean (options) {
   // A branch default do remote é a de produção: serve de referência, mas nunca é
   // rebaseada nem deletada. Quando existe `develop`, é ela que agrega o time.
   const defaultBranch = await resolveDefaultBranch()
-  const baseBranch = options.baseBranch || (await resolveRef('refs/remotes/origin/develop') ? 'develop' : defaultBranch)
+  const baseBranch =
+    options.baseBranch || ((await resolveRef('refs/remotes/origin/develop')) ? 'develop' : defaultBranch)
   /** @type {IsProtected} */
   const isProtected = branch => branch === baseBranch || isSharedBranch(branch, defaultBranch)
 
@@ -54,14 +70,18 @@ export async function clean (options) {
   const mergeStateOfRef = await mergeStateAgainst(baseBranch)
   // só o nome apontaria para uma tag homônima, e a branch seria deletada pelo estado da tag
   const mergeStateOf = (/** @type {string} */ branch) => mergeStateOfRef(`refs/heads/${branch}`)
-  const branches = await mapWithConcurrency(await listCandidates({ isProtected, workTrees }), GIT_CONCURRENCY, async branch => ({ ...branch, merge: await mergeStateOf(branch.name) }))
+  const branches = await mapWithConcurrency(
+    await listCandidates({ isProtected, workTrees }),
+    GIT_CONCURRENCY,
+    async branch => ({ ...branch, merge: await mergeStateOf(branch.name) })
+  )
   const plan = { ...planBranches({ branches, baseBranch, isMine }), worktrees: removableWorkTrees(workTrees) }
 
   if (plan.rebase.length === 0 && plan.delete.length === 0 && plan.worktrees.length === 0) {
     info(`Nenhuma branch local para rebasear ou deletar em relação a ${baseBranch}`)
   } else {
     printPlan({ plan, baseBranch, defaultBranch })
-    if (!options.yes && !await promptConfirm('Aplicar esse plano?', { default: false })) {
+    if (!options.yes && !(await promptConfirm('Aplicar esse plano?', { default: false }))) {
       info('Cancelado — nada foi alterado.')
       return
     }
@@ -91,7 +111,7 @@ export async function clean (options) {
  * Branches presas em outra worktree não podem ser checked out aqui, só a da worktree atual.
  * @param {{ isProtected: IsProtected, workTrees: WorkTree[] }} params
  */
-async function listCandidates ({ isProtected, workTrees }) {
+async function listCandidates({ isProtected, workTrees }) {
   const elsewhere = workTrees.filter(workTree => !workTree.isCurrent).map(workTree => workTree.branch)
   return (await listLocalBranches()).filter(({ name }) => !isProtected(name) && !elsewhere.includes(name))
 }
@@ -100,8 +120,8 @@ async function listCandidates ({ isProtected, workTrees }) {
  * Mantém a branch de produção em dia sem nunca reescrevê-la: só fast-forward.
  * @param {{ defaultBranch: string, workTrees: WorkTree[] }} params
  */
-async function updateDefaultBranch ({ defaultBranch, workTrees }) {
-  if (!await resolveRef(`refs/heads/${defaultBranch}`)) return
+async function updateDefaultBranch({ defaultBranch, workTrees }) {
+  if (!(await resolveRef(`refs/heads/${defaultBranch}`))) return
 
   const workTree = workTrees.find(({ branch }) => branch === defaultBranch)
   if (workTree && !workTree.isCurrent) return
@@ -120,7 +140,7 @@ async function updateDefaultBranch ({ defaultBranch, workTrees }) {
  * @param {string} baseBranch
  * @returns {Promise<string[]>} branches que não puderam ser rebaseadas
  */
-async function rebaseAndPush (items, baseBranch) {
+async function rebaseAndPush(items, baseBranch) {
   const skipped = []
   const toPush = []
   for (const item of items) {
@@ -157,7 +177,7 @@ async function rebaseAndPush (items, baseBranch) {
  * @param {{ workTrees: WorkTree[], isProtected: IsProtected, mergeStateOf: (branch: string) => Promise<import('./merge-state.js').MergeState> }} params
  * @returns {Promise<string[]>} branches já mergeadas que as worktrees removidas prendiam
  */
-async function removeWorkTrees ({ workTrees, isProtected, mergeStateOf }) {
+async function removeWorkTrees({ workTrees, isProtected, mergeStateOf }) {
   const merged = []
   for (const workTree of workTrees) {
     info(`Removendo worktree ${workTreeLabel(workTree)}`)
@@ -172,13 +192,14 @@ async function removeWorkTrees ({ workTrees, isProtected, mergeStateOf }) {
 
     const { state } = await mergeStateOf(branch)
     if (state === 'merged') merged.push(branch)
-    else if (state !== 'no-own-commits') warn(`${branch}: estava presa em uma worktree e não foi rebaseada — rode repo clean de novo`)
+    else if (state !== 'no-own-commits')
+      warn(`${branch}: estava presa em uma worktree e não foi rebaseada — rode repo clean de novo`)
   }
   return merged
 }
 
 /** @param {string[]} branches */
-async function deleteLocalBranches (branches) {
+async function deleteLocalBranches(branches) {
   if (branches.length === 0) info('Nenhuma branch local para deletar')
 
   for (const branch of branches) {
@@ -189,11 +210,15 @@ async function deleteLocalBranches (branches) {
 }
 
 /** @param {{ baseBranch: string, isProtected: IsProtected, isMine: (author: string) => boolean }} params */
-async function deleteMergedRemoteBranches ({ baseBranch, isProtected, isMine }) {
+async function deleteMergedRemoteBranches({ baseBranch, isProtected, isMine }) {
   const mergeStateOf = await mergeStateAgainst(`origin/${baseBranch}`)
-  const authors = [...await listRemoteBranches('authoremail:trim')].filter(([branch]) => !isProtected(branch))
-  const entries = await mapWithConcurrency(authors, GIT_CONCURRENCY, async ([branch, author]) =>
-    ({ branch, author, mine: isMine(author), state: (await mergeStateOf(`origin/${branch}`)).state }))
+  const authors = [...(await listRemoteBranches('authoremail:trim'))].filter(([branch]) => !isProtected(branch))
+  const entries = await mapWithConcurrency(authors, GIT_CONCURRENCY, async ([branch, author]) => ({
+    branch,
+    author,
+    mine: isMine(author),
+    state: (await mergeStateOf(`origin/${branch}`)).state
+  }))
 
   const merged = entries
     .filter(({ state }) => state === 'merged')
@@ -207,7 +232,10 @@ async function deleteMergedRemoteBranches ({ baseBranch, isProtected, isMine }) 
   // No Azure DevOps só dá para deletar branch que você criou: o autor evita escolher às cegas.
   const selected = await promptCheckbox(
     'Selecione as branches remotas para deletar (as suas vêm primeiro)',
-    merged.map(({ branch, author, mine }) => ({ value: branch, name: mine ? branch : `${branch} ${chalk.dim(`(${author})`)}` }))
+    merged.map(({ branch, author, mine }) => ({
+      value: branch,
+      name: mine ? branch : `${branch} ${chalk.dim(`(${author})`)}`
+    }))
   )
   if (selected.length === 0) return
 
@@ -219,6 +247,8 @@ async function deleteMergedRemoteBranches ({ baseBranch, isProtected, isMine }) 
 
   if (rejected.size > 0) {
     warn(`Branches remotas não deletadas: ${[...rejected.keys()].join(', ')}`)
-    info('No Azure DevOps deletar branch exige a permissão \'Force Push\', concedida só a quem criou a branch. Peça a quem abriu o PR para deletar.')
+    info(
+      "No Azure DevOps deletar branch exige a permissão 'Force Push', concedida só a quem criou a branch. Peça a quem abriu o PR para deletar."
+    )
   }
 }
