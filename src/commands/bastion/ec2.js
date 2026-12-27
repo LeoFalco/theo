@@ -66,7 +66,9 @@ export async function syncMySshIngress () {
     .flatMap(p => p.IpRanges || [])
 
   const alreadyAuthorized = sshRanges.some(range => range.CidrIp === cidr)
-  const staleRanges = staleSshRanges(sshRanges, description, cidr)
+  const staleRanges = sshRanges
+    .filter(range => range.Description === description && range.CidrIp !== cidr)
+    .map(range => ({ CidrIp: range.CidrIp }))
 
   if (alreadyAuthorized && staleRanges.length === 0) {
     console.log(`- SSH ingress already authorized for ${cidr} on ${groupId}`)
@@ -89,12 +91,6 @@ export async function syncMySshIngress () {
   }
 
   console.log(`- SSH ingress updated on ${groupId}: ${cidr} (${description})`)
-}
-
-export function staleSshRanges (sshRanges, description, cidr) {
-  return sshRanges
-    .filter(range => range.Description === description && range.CidrIp !== cidr)
-    .map(range => ({ CidrIp: range.CidrIp }))
 }
 
 export async function listSecurityGroups () {

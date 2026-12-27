@@ -304,9 +304,8 @@ export function pullRequestsUrl (remoteInfo) {
 
 /** @param {RemoteInfo} remoteInfo */
 function repositoryUrl (remoteInfo) {
-  const organization = encodeURIComponent(remoteInfo.owner)
   const project = encodeURIComponent(String(remoteInfo.project))
   const repository = encodeURIComponent(remoteInfo.repository)
 
-  return `https://dev.azure.com/${organization}/${project}/_git/${repository}`
+  return `${remoteInfo.organizationUrl}/${project}/_git/${repository}`
 }

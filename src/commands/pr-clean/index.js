@@ -23,22 +23,22 @@ export async function action () {
   await $(['git', 'fetch', '--all', '--prune'], { stdio: 'inherit' })
 
   const defaultBranch = await resolveDefaultBranch()
-  const remoteShas = new Map([...await listRemoteBranches()]
-    .filter(([branch]) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/')))
+  const remoteBranches = [...await listRemoteBranches()]
+    .filter(([branch]) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/'))
 
-  if (remoteShas.size === 0) {
+  if (remoteBranches.length === 0) {
     info('No remote branches to check.')
     return
   }
 
-  info(`Checking ${remoteShas.size} remote branches for merged PRs...`)
+  info(`Checking ${remoteBranches.length} remote branches for merged PRs...`)
 
   // shortcut: só os 1000 PRs mais recentes; branch cujo PR é mais antigo fica de fora (não é apagada)
   const pulls = await withProgress('Fetching pull requests...', () => listPullRequests(1000))
   // um fork pode ter uma branch de mesmo nome
   const latest = latestByBranch(pulls.filter(pull => !pull.fromFork))
   // só o nome não basta: uma branch reusada (`develop -> master`) tem PR mergeado e segue recebendo commits
-  const mergedBranches = [...remoteShas].flatMap(([branch, sha]) => {
+  const mergedBranches = remoteBranches.flatMap(([branch, sha]) => {
     const pull = latest.get(branch)
     return pull?.state === 'merged' && pull.headSha === sha ? [{ branch, sha, url: pull.url }] : []
   })

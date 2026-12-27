@@ -45,7 +45,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  spawn.restore()
   mock.restore()
 })
 

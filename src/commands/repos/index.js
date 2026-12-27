@@ -5,9 +5,8 @@ import { $, run } from '../../core/exec.js'
 import { requireGithubOrg } from '../../core/env.js'
 import { mapWithConcurrency } from '../../utils/concurrency.js'
 import { table } from '../../utils/table.js'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 const ADMIN = 'admin'
 const MERGE_PERMISSIONS = [ADMIN, 'maintain', 'push']
@@ -59,7 +58,7 @@ async function action () {
     console.log(chalk.dim('Snapshot nao atualizado: alguma consulta ao Dependabot falhou.'))
     return
   }
-  await writePreviousTotals(totals)
+  await Bun.write(SNAPSHOT_PATH, JSON.stringify(totals))
 }
 
 /**
@@ -140,22 +139,12 @@ const SNAPSHOT_PATH = join(homedir(), '.config', 'theo', 'repos-vulnerabilities.
 /** @returns {Promise<Counts | null>} */
 async function readPreviousTotals () {
   try {
-    const content = await readFile(SNAPSHOT_PATH, { encoding: 'utf8' })
-    const parsed = JSON.parse(content)
+    const parsed = await Bun.file(SNAPSHOT_PATH).json()
     if (parsed && typeof parsed.total === 'number') return parsed
     return null
   } catch {
     return null
   }
-}
-
-/**
- * @param {Counts} totals
- * @returns {Promise<void>}
- */
-async function writePreviousTotals (totals) {
-  await mkdir(dirname(SNAPSHOT_PATH), { recursive: true })
-  await writeFile(SNAPSHOT_PATH, JSON.stringify(totals))
 }
 
 /**
