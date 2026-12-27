@@ -27,12 +27,14 @@ const DETAIL_CONCURRENCY = 8
  * @param {{ fallback?: any }} [options]
  * @returns {Promise<any>}
  */
-async function az (args, options = {}) {
+async function az(args, options = {}) {
   const { success, exitCode, stdout, stderr } = await run(['az', ...args, '--output', 'json'], { log: 'none' })
 
   if (!success) {
     if ('fallback' in options) return options.fallback
-    throw new UserError(['failed to query Azure DevOps', stderr, azureHint({ exitCode, stderr })].filter(Boolean).join('\n'))
+    throw new UserError(
+      ['failed to query Azure DevOps', stderr, azureHint({ exitCode, stderr })].filter(Boolean).join('\n')
+    )
   }
 
   try {
@@ -45,7 +47,7 @@ async function az (args, options = {}) {
 }
 
 /** @param {{ exitCode: number, stderr: string }} failure */
-function azureHint ({ exitCode, stderr }) {
+function azureHint({ exitCode, stderr }) {
   if (exitCode === NOT_FOUND) {
     return `install the Azure CLI: ${AZURE_CLI_INSTALL}`
   }
@@ -70,7 +72,7 @@ const inProject = remoteInfo => [...inOrganization(remoteInfo), '--project', Str
  * `--query` the `az repos pr` commands drop every non-ascii character of the response.
  * @param {string[]} fields
  */
-function project (fields) {
+function project(fields) {
   return `{${fields.map(field => `${field}:${field}`).join(',')}}`
 }
 
@@ -86,7 +88,7 @@ function project (fields) {
  * @param {number} [params.top]
  * @returns {Promise<AzurePullRequest[]>}
  */
-export async function listPullRequests (remoteInfo, { fields, status, sourceBranch, top }) {
+export async function listPullRequests(remoteInfo, { fields, status, sourceBranch, top }) {
   const command = [
     'repos',
     'pr',
@@ -119,7 +121,7 @@ export async function listPullRequests (remoteInfo, { fields, status, sourceBran
  * @param {string[]} fields
  * @returns {Promise<AzurePullRequest>}
  */
-export function showPullRequest (remoteInfo, pullRequestId, fields) {
+export function showPullRequest(remoteInfo, pullRequestId, fields) {
   return az(showCommand(remoteInfo, pullRequestId, fields))
 }
 
@@ -128,8 +130,17 @@ export function showPullRequest (remoteInfo, pullRequestId, fields) {
  * @param {number} pullRequestId
  * @param {string[]} fields
  */
-function showCommand (remoteInfo, pullRequestId, fields) {
-  return ['repos', 'pr', 'show', '--id', String(pullRequestId), ...inOrganization(remoteInfo), '--query', project(fields)]
+function showCommand(remoteInfo, pullRequestId, fields) {
+  return [
+    'repos',
+    'pr',
+    'show',
+    '--id',
+    String(pullRequestId),
+    ...inOrganization(remoteInfo),
+    '--query',
+    project(fields)
+  ]
 }
 
 /**
@@ -137,8 +148,17 @@ function showCommand (remoteInfo, pullRequestId, fields) {
  * @param {number} pullRequestId
  * @returns {Promise<{ displayName?: string }>} the vote of the current user
  */
-export function approvePullRequest (remoteInfo, pullRequestId) {
-  return az(['repos', 'pr', 'set-vote', '--id', String(pullRequestId), '--vote', 'approve', ...inOrganization(remoteInfo)])
+export function approvePullRequest(remoteInfo, pullRequestId) {
+  return az([
+    'repos',
+    'pr',
+    'set-vote',
+    '--id',
+    String(pullRequestId),
+    '--vote',
+    'approve',
+    ...inOrganization(remoteInfo)
+  ])
 }
 
 /**
@@ -149,11 +169,14 @@ export function approvePullRequest (remoteInfo, pullRequestId) {
  * @param {(done: number) => void} [onProgress]
  * @returns {Promise<AzurePullRequest[]>}
  */
-export function withPolicyEvaluations (remoteInfo, pullRequests, onProgress) {
+export function withPolicyEvaluations(remoteInfo, pullRequests, onProgress) {
   let done = 0
 
-  return mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
-    const policyEvaluations = await az(['repos', 'pr', 'policy', 'list', '--id', String(pullRequest.pullRequestId), ...inOrganization(remoteInfo)], { fallback: [] })
+  return mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async pullRequest => {
+    const policyEvaluations = await az(
+      ['repos', 'pr', 'policy', 'list', '--id', String(pullRequest.pullRequestId), ...inOrganization(remoteInfo)],
+      { fallback: [] }
+    )
 
     onProgress?.(++done)
 
@@ -167,10 +190,10 @@ export function withPolicyEvaluations (remoteInfo, pullRequests, onProgress) {
  * @param {AzurePullRequest[]} pullRequests - listed with the `labels` field
  * @returns {Promise<AzurePullRequest[]>}
  */
-export async function withLabels (remoteInfo, pullRequests) {
+export async function withLabels(remoteInfo, pullRequests) {
   if (Array.isArray(pullRequests[0]?.labels)) return pullRequests
 
-  return await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async (pullRequest) => {
+  return await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async pullRequest => {
     const { labels } = await az(showCommand(remoteInfo, pullRequest.pullRequestId, ['labels']), { fallback: {} })
     return { ...pullRequest, labels: labels || [] }
   })
@@ -181,7 +204,7 @@ export async function withLabels (remoteInfo, pullRequests) {
  * @param {RemoteInfo} remoteInfo
  * @returns {Promise<Array<{ name: string }>>}
  */
-export function listTeams (remoteInfo) {
+export function listTeams(remoteInfo) {
   return az(['devops', 'team', 'list', ...inProject(remoteInfo), '--query', '[].{name:name}'], { fallback: [] })
 }
 
@@ -191,13 +214,25 @@ export function listTeams (remoteInfo) {
  * @param {string} team
  * @returns {Promise<string[]>}
  */
-export async function listTeamMembers (remoteInfo, team) {
-  const members = await az(['devops', 'team', 'list-member', ...inProject(remoteInfo), '--team', team, '--query', '[].identity.{uniqueName:uniqueName,displayName:displayName}'], { fallback: [] })
+export async function listTeamMembers(remoteInfo, team) {
+  const members = await az(
+    [
+      'devops',
+      'team',
+      'list-member',
+      ...inProject(remoteInfo),
+      '--team',
+      team,
+      '--query',
+      '[].identity.{uniqueName:uniqueName,displayName:displayName}'
+    ],
+    { fallback: [] }
+  )
   return members.map((/** @type {any} */ member) => member.uniqueName || member.displayName)
 }
 
 /** @returns {Promise<string>} the signed in user, usually an e-mail */
-export async function currentUser () {
+export async function currentUser() {
   return String(await az(['account', 'show', '--query', 'user.name']))
 }
 
@@ -205,7 +240,7 @@ export async function currentUser () {
  * @param {Array<{ vote?: number, isContainer?: boolean }> | undefined} reviewers
  * @returns {VoteSummary}
  */
-export function summarizeVotes (reviewers) {
+export function summarizeVotes(reviewers) {
   const summary = { approved: 0, pending: 0, waiting: 0, rejected: 0 }
 
   for (const reviewer of reviewers || []) {
@@ -228,7 +263,7 @@ const CONFLICTING_MERGE_STATUSES = ['conflicts', 'failure', 'rejectedByPolicy']
  * @param {string | undefined} mergeStatus
  * @returns {MergeState}
  */
-export function resolveMergeState (mergeStatus) {
+export function resolveMergeState(mergeStatus) {
   if (mergeStatus === 'succeeded') return 'clean'
   if (CONFLICTING_MERGE_STATUSES.includes(String(mergeStatus))) return 'conflict'
   if (mergeStatus === 'queued') return 'checking'
@@ -243,10 +278,12 @@ const BUILD_POLICY_TYPE_ID = '0609b952-1397-4640-95ec-e00a01b2c241'
  * @param {Array<{ status?: string, configuration?: { type?: { id?: string, displayName?: string } } }>} evaluations
  * @returns {CiStatus}
  */
-export function resolveCiStatus (evaluations) {
+export function resolveCiStatus(evaluations) {
   const statuses = evaluations
-    .filter(({ configuration }) => configuration?.type?.id === BUILD_POLICY_TYPE_ID
-      || configuration?.type?.displayName?.toLowerCase() === 'build')
+    .filter(
+      ({ configuration }) =>
+        configuration?.type?.id === BUILD_POLICY_TYPE_ID || configuration?.type?.displayName?.toLowerCase() === 'build'
+    )
     .map(evaluation => String(evaluation.status))
 
   if (statuses.some(status => status === 'rejected' || status === 'broken')) return 'rejected'
@@ -261,7 +298,7 @@ export function resolveCiStatus (evaluations) {
  * @param {{ uniqueName?: string, displayName?: string } | undefined} createdBy
  * @returns {import('./pulls.js').Author}
  */
-export function pullRequestAuthor (createdBy = {}) {
+export function pullRequestAuthor(createdBy = {}) {
   return { login: createdBy.uniqueName || createdBy.displayName, name: createdBy.displayName }
 }
 
@@ -269,7 +306,7 @@ export function pullRequestAuthor (createdBy = {}) {
  * @param {string[]} members - unique names or display names; none matches everyone
  * @returns {(pullRequest: AzurePullRequest) => boolean} whether a member created the pull request
  */
-export function createdByTeam (members) {
+export function createdByTeam(members) {
   const team = new Set(members.map(member => member.toLowerCase()))
   return ({ createdBy }) => {
     const { login, name } = pullRequestAuthor(createdBy)
@@ -281,7 +318,7 @@ export function createdByTeam (members) {
  * @param {string} refName
  * @returns {string}
  */
-export function shortRefName (refName) {
+export function shortRefName(refName) {
   return refName.replace(/^refs\/heads\//, '')
 }
 
@@ -290,7 +327,7 @@ export function shortRefName (refName) {
  * @param {number} pullRequestId
  * @returns {string}
  */
-export function pullRequestUrl (remoteInfo, pullRequestId) {
+export function pullRequestUrl(remoteInfo, pullRequestId) {
   return `${repositoryUrl(remoteInfo)}/pullrequest/${pullRequestId}`
 }
 
@@ -298,12 +335,12 @@ export function pullRequestUrl (remoteInfo, pullRequestId) {
  * @param {RemoteInfo} remoteInfo
  * @returns {string} the pull request listing of the repository
  */
-export function pullRequestsUrl (remoteInfo) {
+export function pullRequestsUrl(remoteInfo) {
   return `${repositoryUrl(remoteInfo)}/pullrequests`
 }
 
 /** @param {RemoteInfo} remoteInfo */
-function repositoryUrl (remoteInfo) {
+function repositoryUrl(remoteInfo) {
   const project = encodeURIComponent(String(remoteInfo.project))
   const repository = encodeURIComponent(remoteInfo.repository)
 

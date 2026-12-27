@@ -12,7 +12,7 @@ import { extractLockPid, isProcessAlive } from './lock.js'
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('worktree')
     .description('worktree commands')
@@ -24,7 +24,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ force?: boolean, yes?: boolean }} options */
-export async function action (options) {
+export async function action(options) {
   const workTrees = await listWorkTrees()
   const removable = removableWorkTrees(workTrees)
 
@@ -40,21 +40,28 @@ export async function action (options) {
   }
   console.log('')
 
-  if (!options.yes && !await promptConfirm(`Remover ${removable.length} worktree${removable.length === 1 ? '' : 's'}?`, { default: false })) {
+  if (
+    !options.yes &&
+    !(await promptConfirm(`Remover ${removable.length} worktree${removable.length === 1 ? '' : 's'}?`, {
+      default: false
+    }))
+  ) {
     info('Cancelado — nada foi removido.')
     return
   }
 
   const failed = []
   for (const workTree of removable) {
-    if (!await removeWorkTree(workTree, options)) failed.push(workTree.path)
+    if (!(await removeWorkTree(workTree, options))) failed.push(workTree.path)
   }
 
   await $(['git', 'worktree', 'prune'])
 
   const current = workTrees.find(workTree => workTree.isCurrent)
   if (current && !current.isMain) {
-    warn(`O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`)
+    warn(
+      `O diretório atual (${current.path}) também é uma worktree e não foi removido — saia dele e rode o comando de novo.`
+    )
   }
 
   if (failed.length > 0) {
@@ -68,12 +75,15 @@ export async function action (options) {
  * @param {{ force?: boolean, yes?: boolean }} options
  * @returns {Promise<boolean>} whether it was removed
  */
-async function removeWorkTree (workTree, { force, yes }) {
+async function removeWorkTree(workTree, { force, yes }) {
   info(`Removendo worktree ${workTreeLabel(workTree)}`)
 
   const holder = workTree.locked ? lockHolder(workTree) : null
   if (holder) {
-    if (!yes && !await promptConfirm(`Worktree ${workTree.path} ${holder}. Remover mesmo assim?`, { default: false })) {
+    if (
+      !yes &&
+      !(await promptConfirm(`Worktree ${workTree.path} ${holder}. Remover mesmo assim?`, { default: false }))
+    ) {
       warn(`Worktree ${workTree.path} ${holder} — não removida.`)
       return false
     }
@@ -97,9 +107,10 @@ async function removeWorkTree (workTree, { force, yes }) {
  * @param {WorkTree} workTree - a locked one
  * @returns {string | null} what holds the lock, null when the process that took it is gone
  */
-function lockHolder ({ path, lockReason }) {
+function lockHolder({ path, lockReason }) {
   const pid = extractLockPid(lockReason)
-  if (pid === undefined) return `está bloqueada (${lockReason || 'sem motivo informado'}) e não foi possível identificar o processo dono`
+  if (pid === undefined)
+    return `está bloqueada (${lockReason || 'sem motivo informado'}) e não foi possível identificar o processo dono`
   if (isProcessAlive(pid)) return `está em uso por um processo ativo (pid ${pid})`
 
   info(`Lock obsoleto detectado em ${path} (pid ${pid} não está mais em execução) — desbloqueando`)

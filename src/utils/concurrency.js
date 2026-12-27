@@ -9,13 +9,13 @@
  * @param {(item: Item) => Promise<Result>} task
  * @returns {Promise<Result[]>}
  */
-export async function mapWithConcurrency (items, limit, task) {
+export async function mapWithConcurrency(items, limit, task) {
   const results = new Array(items.length)
   const workers = Math.max(1, Math.min(limit, items.length))
 
   let cursor = 0
 
-  async function worker () {
+  async function worker() {
     while (cursor < items.length) {
       const index = cursor++
       results[index] = await task(items[index])

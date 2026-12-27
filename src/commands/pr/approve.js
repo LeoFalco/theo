@@ -18,11 +18,14 @@ const { bold, cyan, green } = chalk
  * @param {string | undefined} options.id - pull request number, defaults to the current branch
  * @param {string | undefined} options.branch
  */
-export async function approveAction (options) {
+export async function approveAction(options) {
   const { remoteInfo, pullRequestId, branch } = await resolveTarget(options)
 
   if (remoteInfo.provider === 'github') {
-    const result = await run(['gh', 'pr', 'review', String(pullRequestId ?? branch), '--approve'], { stdio: 'inherit', log: 'none' })
+    const result = await run(['gh', 'pr', 'review', String(pullRequestId ?? branch), '--approve'], {
+      stdio: 'inherit',
+      log: 'none'
+    })
     if (!result.success) process.exitCode = 1
     return
   }
@@ -42,8 +45,12 @@ export async function approveAction (options) {
  * @param {string} branch
  * @returns {Promise<number>}
  */
-async function findPullRequestId (remoteInfo, branch) {
-  const pullRequests = await listPullRequests(remoteInfo, { fields: ['pullRequestId', 'title'], status: 'active', sourceBranch: branch })
+async function findPullRequestId(remoteInfo, branch) {
+  const pullRequests = await listPullRequests(remoteInfo, {
+    fields: ['pullRequestId', 'title'],
+    status: 'active',
+    sourceBranch: branch
+  })
 
   if (pullRequests.length > 1) {
     for (const pullRequest of pullRequests) {
@@ -53,7 +60,9 @@ async function findPullRequestId (remoteInfo, branch) {
   }
 
   if (!pullRequests.length) {
-    throw new UserError(`no active pull request found for branch '${branch}' in ${remoteInfo.project}/${remoteInfo.repository}`)
+    throw new UserError(
+      `no active pull request found for branch '${branch}' in ${remoteInfo.project}/${remoteInfo.repository}`
+    )
   }
 
   return pullRequests[0].pullRequestId
@@ -67,7 +76,7 @@ async function findPullRequestId (remoteInfo, branch) {
  * @param {number} pullRequestId
  * @returns {Promise<number>}
  */
-async function assertInRepository (remoteInfo, pullRequestId) {
+async function assertInRepository(remoteInfo, pullRequestId) {
   const { repository } = await showPullRequest(remoteInfo, pullRequestId, ['repository'])
 
   // repository names are only unique within a project

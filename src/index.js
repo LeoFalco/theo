@@ -8,10 +8,7 @@ import { error, info } from './core/log.js'
 const { red } = chalk
 
 try {
-  const program = new Commander()
-    .name('theo')
-    .version(packageJSON.version)
-    .description(packageJSON.description)
+  const program = new Commander().name('theo').version(packageJSON.version).description(packageJSON.description)
   await installCommands({ program, requested: process.argv[2] })
   await program.parseAsync()
 } catch (err) {

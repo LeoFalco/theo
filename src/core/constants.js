@@ -8,12 +8,7 @@ const GRID_PROJECT_TEAM_MEMBERS = [
   'MarianaLebrao' // Mariana
 ]
 
-const FSM_PROJECT_TEAM_MEMBERS = [
-  'caiorsantanna',
-  'PedroHenriqueGazola',
-  'matheusjurkovich',
-  'Pedro-B-Siqueira'
-]
+const FSM_PROJECT_TEAM_MEMBERS = ['caiorsantanna', 'PedroHenriqueGazola', 'matheusjurkovich', 'Pedro-B-Siqueira']
 
 const FSM_MAINTENANCE_TEAM_MEMBERS = [
   'AndreTrevizam',
@@ -24,16 +19,12 @@ const FSM_MAINTENANCE_TEAM_MEMBERS = [
   'claudiodeolli'
 ]
 
-const QUALITY_TEAM = [
-  'viniciusfantoli',
-  'panegace',
-  'giovanalmeida2'
-]
+const QUALITY_TEAM = ['viniciusfantoli', 'panegace', 'giovanalmeida2']
 
 const TEAMS = {
-  'TODOS': [...GRID_PROJECT_TEAM_MEMBERS, ...FSM_PROJECT_TEAM_MEMBERS, ...FSM_MAINTENANCE_TEAM_MEMBERS],
-  'GRID': GRID_PROJECT_TEAM_MEMBERS,
-  'FSM': [...FSM_PROJECT_TEAM_MEMBERS, ...FSM_MAINTENANCE_TEAM_MEMBERS],
+  TODOS: [...GRID_PROJECT_TEAM_MEMBERS, ...FSM_PROJECT_TEAM_MEMBERS, ...FSM_MAINTENANCE_TEAM_MEMBERS],
+  GRID: GRID_PROJECT_TEAM_MEMBERS,
+  FSM: [...FSM_PROJECT_TEAM_MEMBERS, ...FSM_MAINTENANCE_TEAM_MEMBERS],
   'GRID Projetos': GRID_PROJECT_TEAM_MEMBERS,
   'FSM Projetos': FSM_PROJECT_TEAM_MEMBERS,
   'FSM Sustentação': FSM_MAINTENANCE_TEAM_MEMBERS
@@ -47,7 +38,4 @@ if (duplicateMembers.length) {
   throw new Error(`There are duplicate members in the teams: ${[...new Set(duplicateMembers)].join(', ')}`)
 }
 
-export {
-  TEAMS,
-  QUALITY_TEAM
-}
+export { TEAMS, QUALITY_TEAM }

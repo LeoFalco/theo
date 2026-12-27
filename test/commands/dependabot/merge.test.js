@@ -46,7 +46,9 @@ test('the approval and the merge are pinned to the commit whose CI was read', as
 })
 
 test('--all searches the organization and offers what is not a fork nor failing, only the low risk ones checked', async () => {
-  const withCheck = (/** @type {string} */ conclusion) => ({ nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'test', conclusion }] } } } }] })
+  const withCheck = (/** @type {string} */ conclusion) => ({
+    nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'test', conclusion }] } } } }]
+  })
   const green = { ...pull, commits: withCheck('SUCCESS') }
   fakeSpawn(() => 'git@github.com:LeoFalco/theo.git')
   const search = await fakeSearch([
@@ -64,7 +66,10 @@ test('--all searches the organization and offers what is not a fork nor failing,
 
   await mergeAction({ all: true })
 
-  assert.deepEqual(offered, [['theo#1', true], ['theo#4', false]])
+  assert.deepEqual(offered, [
+    ['theo#1', true],
+    ['theo#4', false]
+  ])
   const { searchQuery } = /** @type {any} */ (search.mock.calls[0][1])
   assert.match(searchQuery, /org:LeoFalco\b/)
   assert.match(searchQuery, /author:app\/dependabot\b/)

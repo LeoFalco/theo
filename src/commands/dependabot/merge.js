@@ -28,7 +28,7 @@ const SELECTION = `
 const describeCheck = ({ name, title, summary, context, description }) =>
   [name ?? context, title, summary?.split('\n')[0], description].filter(Boolean).join(' — ')
 
-async function approvePr (owner, repoName, prNumber, sha) {
+async function approvePr(owner, repoName, prNumber, sha) {
   const octokit = await getOctokit()
   await octokit.rest.pulls.createReview({
     owner,
@@ -41,7 +41,7 @@ async function approvePr (owner, repoName, prNumber, sha) {
 }
 
 // O sha é o head cujo CI foi lido: se o Dependabot fez rebase depois, o GitHub responde 409.
-async function mergePr (owner, repoName, prNumber, sha) {
+async function mergePr(owner, repoName, prNumber, sha) {
   const octokit = await getOctokit()
   await octokit.rest.pulls.merge({
     owner,
@@ -52,17 +52,18 @@ async function mergePr (owner, repoName, prNumber, sha) {
   })
 }
 
-async function fetchPulls ({ owner, repository }, { all }) {
+async function fetchPulls({ owner, repository }, { all }) {
   info(all ? `Scanning all repos of ${owner}` : `Scanning current repo: ${owner}/${repository}`)
 
   const scope = all ? `org:${owner} archived:false` : `repo:${owner}/${repository}`
   const pulls = await withProgress('Searching Dependabot PRs...', () =>
-    searchPullRequests(`${scope} is:pr is:open author:app/dependabot sort:created-asc`, SELECTION))
+    searchPullRequests(`${scope} is:pr is:open author:app/dependabot sort:created-asc`, SELECTION)
+  )
 
   return all ? pulls.filter(pr => !pr.repository.isFork) : pulls
 }
 
-function assessPulls (pulls) {
+function assessPulls(pulls) {
   const candidates = []
 
   for (const [repoName, prs] of Map.groupBy(pulls, pr => pr.repository.name)) {
@@ -88,7 +89,7 @@ function assessPulls (pulls) {
   return candidates
 }
 
-export async function mergeAction (options) {
+export async function mergeAction(options) {
   const current = await getRemoteInfo()
   if (current?.provider !== 'github') {
     info('Not inside a GitHub repo.')
@@ -117,11 +118,14 @@ export async function mergeAction (options) {
     return
   }
 
-  const selected = await promptCheckbox('Select PRs to approve and merge:', mergeable.map(c => ({
-    name: `${c.repo}#${c.pr} ${c.title} ${riskLabel(c)}`,
-    value: c,
-    checked: c.risk === 'low'
-  })))
+  const selected = await promptCheckbox(
+    'Select PRs to approve and merge:',
+    mergeable.map(c => ({
+      name: `${c.repo}#${c.pr} ${c.title} ${riskLabel(c)}`,
+      value: c,
+      checked: c.risk === 'low'
+    }))
+  )
 
   if (selected.length === 0) {
     console.log(yellow('\nNo PRs selected. Exiting.'))

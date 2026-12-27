@@ -27,7 +27,7 @@ import * as github from './github.js'
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('opened')
     .description('list open pull requests')
@@ -36,7 +36,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ team?: string }} options */
-export async function action (options) {
+export async function action(options) {
   const remoteInfo = await getRemoteInfo()
   const provider = remoteInfo?.provider === 'azure' ? azure : github
 
@@ -72,7 +72,7 @@ const GATES = [
 const gateColumns = header => GATES.map(gate => [gate[header], pull => mark(gate.passed(pull))])
 
 /** @param {boolean | undefined} passed - undefined when the forge does not have the gate */
-function mark (passed) {
+function mark(passed) {
   if (passed === undefined) return chalk.dim('—')
   return passed ? chalk.green('✓') : chalk.red('✕')
 }
@@ -82,7 +82,7 @@ function mark (passed) {
  * @param {OpenedPull[]} params.pulls
  * @param {string} params.currentUser
  */
-function render ({ pulls, currentUser }) {
+function render({ pulls, currentUser }) {
   const byAuthorAndAge = pulls.toSorted((a, b) => {
     const left = String(a.author.login)
     const right = String(b.author.login)
@@ -91,13 +91,18 @@ function render ({ pulls, currentUser }) {
 
   console.log('')
   console.log('PRs abertos')
-  console.log(table([
-    ['Link', pull => pull.url],
-    ['Title', pull => truncate(pull.title, 63)],
-    ['Author', pull => authorLabel(pull.author)],
-    ['Age', pull => `${pull.age}d`],
-    ...gateColumns('header')
-  ], byAuthorAndAge))
+  console.log(
+    table(
+      [
+        ['Link', pull => pull.url],
+        ['Title', pull => truncate(pull.title, 63)],
+        ['Author', pull => authorLabel(pull.author)],
+        ['Age', pull => `${pull.age}d`],
+        ...gateColumns('header')
+      ],
+      byAuthorAndAge
+    )
+  )
 
   // github logins and azure e-mails are both case-insensitive
   const myPulls = pulls
@@ -106,19 +111,20 @@ function render ({ pulls, currentUser }) {
 
   console.log('')
   console.log('Meus PRs')
-  console.log(table([
-    ['Url', pull => pull.url],
-    ['Title', pull => pull.title],
-    ...gateColumns('shortHeader')
-  ], myPulls))
+  console.log(table([['Url', pull => pull.url], ['Title', pull => pull.title], ...gateColumns('shortHeader')], myPulls))
 
   console.log('')
   console.log('PRs abertos por membro')
-  console.log(table([
-    ['Membro', member => member.author],
-    ['PRs abertos', member => member.count],
-    ['Idade do mais velho (dias)', member => member.oldestAge]
-  ], memberStats(pulls)))
+  console.log(
+    table(
+      [
+        ['Membro', member => member.author],
+        ['PRs abertos', member => member.count],
+        ['Idade do mais velho (dias)', member => member.oldestAge]
+      ],
+      memberStats(pulls)
+    )
+  )
 
   console.log('')
   console.log('Quantidade de prs abertos: ', pulls.length.toFixed(0))
@@ -141,14 +147,14 @@ function render ({ pulls, currentUser }) {
 }
 
 /** @param {OpenedPull} pull */
-function score (pull) {
+function score(pull) {
   return [pull.approved, pull.mergeable, checksPassed(pull), pull.quality, pull.ready].filter(Boolean).length
 }
 
 /**
  * @param {OpenedPull[]} pulls
  */
-function memberStats (pulls) {
+function memberStats(pulls) {
   return Object.entries(Object.groupBy(pulls, pull => pull.author.login ?? 'unknown'))
     .map(([author, memberPulls = []]) => ({
       author: authorLabel(memberPulls[0].author) || author,
@@ -161,7 +167,7 @@ function memberStats (pulls) {
 /**
  * @param {OpenedPull[]} pulls
  */
-function averageAge (pulls) {
+function averageAge(pulls) {
   if (pulls.length === 0) return 0
   return (pulls.reduce((sum, pull) => sum + pull.age, 0) / pulls.length).toFixed(0)
 }

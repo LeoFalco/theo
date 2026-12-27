@@ -13,16 +13,7 @@ const OSC_8 = '\u001B]8;;'
 const BEL = '\u0007'
 
 // terminals that implement OSC 8, keyed by the value they export in TERM_PROGRAM
-const HYPERLINK_TERM_PROGRAMS = [
-  'ghostty',
-  'hyper',
-  'iterm.app',
-  'mintty',
-  'rio',
-  'tabby',
-  'vscode',
-  'wezterm'
-]
+const HYPERLINK_TERM_PROGRAMS = ['ghostty', 'hyper', 'iterm.app', 'mintty', 'rio', 'tabby', 'vscode', 'wezterm']
 
 const FALSY_ENV_VALUES = ['0', 'false', 'no', 'off']
 
@@ -32,7 +23,7 @@ const FALSY_ENV_VALUES = ['0', 'false', 'no', 'off']
  * @param {boolean | undefined} [params.isTty]
  * @returns {boolean}
  */
-export function supportsHyperlinks ({ env = process.env, isTty = process.stdout.isTTY } = {}) {
+export function supportsHyperlinks({ env = process.env, isTty = process.stdout.isTTY } = {}) {
   const forced = env.FORCE_HYPERLINK
 
   if (forced) return !FALSY_ENV_VALUES.includes(forced.toLowerCase())
@@ -58,6 +49,6 @@ export function supportsHyperlinks ({ env = process.env, isTty = process.stdout.
  * @param {string} url
  * @returns {string} the text alone when the terminal does not render links
  */
-export function hyperlink (text, url) {
+export function hyperlink(text, url) {
   return supportsHyperlinks() ? `${OSC_8}${url}${BEL}${text}${OSC_8}${BEL}` : text
 }

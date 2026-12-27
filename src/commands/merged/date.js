@@ -9,7 +9,7 @@ const DAY_IN_MS = 24 * 60 * 60 * 1000
  * @param {Date} date
  * @returns {string} 'yyyy-MM-dd HH:mm' in America/Sao_Paulo
  */
-export function saoPauloDateTime (date) {
+export function saoPauloDateTime(date) {
   // sv-SE is the locale that prints 'yyyy-MM-dd HH:mm:ss'
   return date.toLocaleString('sv-SE', { timeZone: TIME_ZONE }).slice(0, 16)
 }
@@ -18,7 +18,7 @@ export function saoPauloDateTime (date) {
  * @param {Date} date
  * @returns {string} 'yyyy-MM-dd' in America/Sao_Paulo
  */
-function saoPauloDay (date) {
+function saoPauloDay(date) {
   return saoPauloDateTime(date).slice(0, 10)
 }
 
@@ -27,7 +27,7 @@ function saoPauloDay (date) {
  * @param {number} amount
  * @returns {string} 'yyyy-MM-dd'
  */
-export function addDays (day, amount) {
+export function addDays(day, amount) {
   return new Date(Date.parse(day) + amount * DAY_IN_MS).toISOString().slice(0, 10)
 }
 
@@ -35,7 +35,7 @@ export function addDays (day, amount) {
  * @param {string} value
  * @returns {string | null} 'yyyy-MM-dd', or null when the value is not a keyword
  */
-function relativeDay (value) {
+function relativeDay(value) {
   const keyword = value.toLowerCase()
   const today = saoPauloDay(new Date())
   if (keyword === 'today') return today
@@ -44,7 +44,7 @@ function relativeDay (value) {
 }
 
 /** @param {string} input */
-const dateValidator = input => Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true
+const dateValidator = input => (Number.isNaN(new Date(input).getTime()) ? 'Data inválida' : true)
 
 /** @param {string} input */
 const dateFilter = input => new Date(input).toISOString().slice(0, 10)
@@ -54,7 +54,7 @@ const dateFilter = input => new Date(input).toISOString().slice(0, 10)
  * @param {string | undefined} value - the day given on the command line, prompted for when missing or invalid
  * @returns {Promise<string>} 'yyyy-MM-dd'
  */
-export async function promptDate (label, value) {
+export async function promptDate(label, value) {
   if (value) {
     const day = relativeDay(value)
     if (day) return day

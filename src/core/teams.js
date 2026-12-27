@@ -21,18 +21,23 @@ import { TEAMS } from './constants.js'
  * @param {import('./remote.js').RemoteInfo | null} remoteInfo
  * @returns {Promise<{ name: string, members: string[] }>}
  */
-export async function promptTeam (requested, remoteInfo) {
-  const source = remoteInfo?.provider === 'azure'
-    ? { listTeams: () => azure.listTeams(remoteInfo), listTeamMembers: (/** @type {Team} */ team) => azure.listTeamMembers(remoteInfo, team.name) }
-    : github
+export async function promptTeam(requested, remoteInfo) {
+  const source =
+    remoteInfo?.provider === 'azure'
+      ? {
+          listTeams: () => azure.listTeams(remoteInfo),
+          listTeamMembers: (/** @type {Team} */ team) => azure.listTeamMembers(remoteInfo, team.name)
+        }
+      : github
 
   /** @type {Team[]} */
   const forgeTeams = (await source.listTeams()).sort((a, b) => a.name.localeCompare(b.name))
   const isLocal = forgeTeams.length === 0
-  if (isLocal) console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
+  if (isLocal)
+    console.warn('Não foi possível consultar os times da organização, usando a lista local (src/core/constants.js)')
   const teams = isLocal ? Object.keys(TEAMS).map(name => ({ name })) : forgeTeams
 
-  const team = findTeam(teams, requested) ?? await selectTeam(teams)
+  const team = findTeam(teams, requested) ?? (await selectTeam(teams))
   const members = isLocal ? [] : await source.listTeamMembers(team)
 
   return { name: team.name, members: (members.length > 0 ? members : [...(TEAMS[team.name] || [])]).sort() }
@@ -42,7 +47,7 @@ export async function promptTeam (requested, remoteInfo) {
  * @param {Team[]} teams
  * @param {string | undefined} requested
  */
-function findTeam (teams, requested) {
+function findTeam(teams, requested) {
   if (!requested) return undefined
 
   const target = requested.toLowerCase()
@@ -55,12 +60,14 @@ function findTeam (teams, requested) {
  * @param {Team[]} teams
  * @returns {Promise<Team>}
  */
-async function selectTeam (teams) {
-  const { team } = await inquirer.prompt([{
-    type: 'select',
-    message: 'Por favor selecione o time que deseja analisar',
-    name: 'team',
-    choices: teams.map(candidate => ({ name: candidate.name, value: candidate }))
-  }])
+async function selectTeam(teams) {
+  const { team } = await inquirer.prompt([
+    {
+      type: 'select',
+      message: 'Por favor selecione o time que deseja analisar',
+      name: 'team',
+      choices: teams.map(candidate => ({ name: candidate.name, value: candidate }))
+    }
+  ])
   return team
 }

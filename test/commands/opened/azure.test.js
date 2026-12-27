@@ -34,9 +34,9 @@ afterEach(() => mock.restore())
  * @param {Array<Record<string, any>>} pullRequests - served in pages, like az does
  * @param {Array<Record<string, any>>} [policies]
  */
-async function list (pullRequests, policies = []) {
+async function list(pullRequests, policies = []) {
   output = []
-  const spawn = fakeSpawn((command) => {
+  const spawn = fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     if (command.includes('list-member')) return JSON.stringify([leo])
     if (command.includes('team')) return '[{"name":"Time"}]'
@@ -54,16 +54,23 @@ async function list (pullRequests, policies = []) {
  * @param {Record<string, any>} overrides
  * @param {Array<Record<string, any>>} [policies]
  */
-async function rowOf (overrides, policies) {
+async function rowOf(overrides, policies) {
   await list([{ ...pullRequest, ...overrides }], policies)
-  const text = output.join('\n').split('\n').find(line => line.includes('pullrequest/42')) ?? ''
+  const text =
+    output
+      .join('\n')
+      .split('\n')
+      .find(line => line.includes('pullrequest/42')) ?? ''
   return { text, marks: text.match(/[✓✕—]/g)?.join('') }
 }
 
 test('a pull request ready to publish passes every gate, Azure having no quality one', async () => {
   const { text, marks } = await rowOf({}, [buildPolicy('approved')])
 
-  assert.match(text, /https:\/\/dev\.azure\.com\/contoso\/Projetos\/_git\/MyRepo\/pullrequest\/42 .*feat: azure support .*Leo /)
+  assert.match(
+    text,
+    /https:\/\/dev\.azure\.com\/contoso\/Projetos\/_git\/MyRepo\/pullrequest\/42 .*feat: azure support .*Leo /
+  )
   assert.equal(marks, '✓✓✓✓✓—')
 })
 
@@ -73,7 +80,10 @@ test('drafts and conflicts fail their gates', async () => {
 })
 
 test('the checks come from the build policies alone, the worst one first', async () => {
-  const reviewersPolicy = { configuration: { type: { displayName: 'Minimum number of reviewers' } }, status: 'rejected' }
+  const reviewersPolicy = {
+    configuration: { type: { displayName: 'Minimum number of reviewers' } },
+    status: 'rejected'
+  }
 
   assert.equal((await rowOf({}, [buildPolicy('approved'), reviewersPolicy])).marks, '✓✓✓✓✓—')
   assert.equal((await rowOf({}, [buildPolicy('queued'), buildPolicy('approved')])).marks, '✓✓✕✓✓—')
@@ -92,10 +102,20 @@ test('approval and rejection come from the votes of people, not of groups', asyn
 })
 
 test('reads every page and queries the policies only of the pull requests of the team', async () => {
-  const outsiders = Array.from({ length: 1000 }, (_, index) => ({ ...pullRequest, pullRequestId: 100 + index, createdBy: outsider }))
-  const { calls } = await list([{ ...pullRequest, pullRequestId: 1 }, ...outsiders, { ...pullRequest, pullRequestId: 2 }])
+  const outsiders = Array.from({ length: 1000 }, (_, index) => ({
+    ...pullRequest,
+    pullRequestId: 100 + index,
+    createdBy: outsider
+  }))
+  const { calls } = await list([
+    { ...pullRequest, pullRequestId: 1 },
+    ...outsiders,
+    { ...pullRequest, pullRequestId: 2 }
+  ])
 
-  const policyIds = calls.filter(command => command.includes('policy')).map(command => command[command.indexOf('--id') + 1])
+  const policyIds = calls
+    .filter(command => command.includes('policy'))
+    .map(command => command[command.indexOf('--id') + 1])
   const listed = [...output.join('\n').matchAll(/pullrequest\/(\d+)/g)].map(match => match[1])
 
   assert.deepEqual(policyIds.sort(), ['1', '2'])
@@ -104,12 +124,16 @@ test('reads every page and queries the policies only of the pull requests of the
 
 test('the listing passes --query, without it az drops every non-ascii character', async () => {
   const { calls } = await list([pullRequest])
-  assert.ok(calls.filter(command => command.join(' ').startsWith('az repos pr list')).every(command => command.includes('--query')))
+  assert.ok(
+    calls
+      .filter(command => command.join(' ').startsWith('az repos pr list'))
+      .every(command => command.includes('--query'))
+  )
 })
 
 test('a missing az is reported with how to install it', async () => {
   spyOn(console, 'warn').mockImplementation(() => {})
-  fakeSpawn((command) => {
+  fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     throw new Error('Executable not found in $PATH: "az"')
   })

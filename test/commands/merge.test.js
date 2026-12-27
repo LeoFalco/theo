@@ -25,11 +25,11 @@ afterEach(() => {
  * @param {(command: string) => boolean} mergeSucceeds
  * @param {string} [branch]
  */
-function fakeForge (mergeSucceeds, branch = 'feat') {
+function fakeForge(mergeSucceeds, branch = 'feat') {
   repo.git('checkout', '-b', branch)
   repo.commit('a.txt')
   const headRefOid = repo.git('rev-parse', 'HEAD')
-  spawn = fakeSpawn((command) => {
+  spawn = fakeSpawn(command => {
     if (command[0] !== 'gh') return undefined
     const line = command.join(' ')
     if (line.startsWith('gh pr merge')) return mergeSucceeds(line) ? '' : { exitCode: 1 }
@@ -41,13 +41,17 @@ function fakeForge (mergeSucceeds, branch = 'feat') {
 const branches = () => repo.git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split('\n')
 /** The flags of each attempt, in the order they were made. */
 const mergeAttempts = () => linesOf('gh pr merge').map(line => line.split(' ').slice(3).sort())
-const linesOf = (/** @type {string} */ prefix) => spawn.calls.map(command => command.join(' ')).filter(line => line.startsWith(prefix))
+const linesOf = (/** @type {string} */ prefix) =>
+  spawn.calls.map(command => command.join(' ')).filter(line => line.startsWith(prefix))
 
 test('falls back from the normal to the auto merge, never to the admin one', async () => {
   fakeForge(command => command.includes('--auto'))
   await merge(options)
 
-  assert.deepEqual(mergeAttempts(), [['--delete-branch', '--squash'], ['--auto', '--delete-branch', '--squash']])
+  assert.deepEqual(mergeAttempts(), [
+    ['--delete-branch', '--squash'],
+    ['--auto', '--delete-branch', '--squash']
+  ])
   assert.deepEqual(branches(), ['feat', 'main'], 'the merge did not happen yet')
 })
 

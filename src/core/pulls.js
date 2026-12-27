@@ -16,7 +16,7 @@ import { hyperlink, supportsHyperlinks } from '../utils/hyperlink.js'
  * A fresh pull request counts as one day.
  * @param {string} createdAt - iso date
  */
-export function ageInDays (createdAt) {
+export function ageInDays(createdAt) {
   return Math.max(differenceInDays(Date.now(), parseISO(createdAt)), 1)
 }
 
@@ -26,7 +26,7 @@ export function ageInDays (createdAt) {
  * @param {number} number
  * @param {string} url
  */
-export function pullLink (number, url) {
+export function pullLink(number, url) {
   const id = `#${number}`
   return supportsHyperlinks() ? hyperlink(chalk.underline(id), url) : id
 }
@@ -36,7 +36,7 @@ export function pullLink (number, url) {
  * @param {Author | undefined} author
  * @returns {string}
  */
-export function authorLabel (author) {
+export function authorLabel(author) {
   return String(author?.name || author?.login || '')
 }
 
@@ -45,7 +45,7 @@ export function authorLabel (author) {
  * @param {Pull[]} pulls
  * @returns {Map<string, Pull>} the most recent pull request of each branch
  */
-export function latestByBranch (pulls) {
+export function latestByBranch(pulls) {
   /** @type {Map<string, Pull>} */
   const latest = new Map()
   for (const pull of pulls) {

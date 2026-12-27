@@ -13,13 +13,17 @@ const ec2 = new EC2({
   credentials: fromIni({ profile: 'bastion' })
 })
 
-export async function getInstance () {
-  const { Reservations: [reservation] } = await ec2.describeInstances(ONLY_BASTION)
+export async function getInstance() {
+  const {
+    Reservations: [reservation]
+  } = await ec2.describeInstances(ONLY_BASTION)
   return reservation.Instances[0]
 }
 
-export async function startInstance () {
-  const { StartingInstances: [instance] } = await ec2.startInstances(ONLY_BASTION)
+export async function startInstance() {
+  const {
+    StartingInstances: [instance]
+  } = await ec2.startInstances(ONLY_BASTION)
   const previousState = instance.PreviousState.Name
 
   console.log(`\n- Instance state is ${previousState}`)
@@ -33,8 +37,10 @@ export async function startInstance () {
   return getInstance()
 }
 
-export async function stopInstance () {
-  const { StoppingInstances: [instance] } = await ec2.stopInstances(ONLY_BASTION)
+export async function stopInstance() {
+  const {
+    StoppingInstances: [instance]
+  } = await ec2.stopInstances(ONLY_BASTION)
   const previousState = instance.PreviousState.Name
 
   console.log(`\n- Instance state is ${previousState}`)
@@ -44,11 +50,11 @@ export async function stopInstance () {
   }
 }
 
-export async function setSecurityGroups (groupIds) {
+export async function setSecurityGroups(groupIds) {
   await ec2.modifyInstanceAttribute({ InstanceId: INSTANCE_ID, Groups: groupIds })
 }
 
-export async function syncMySshIngress () {
+export async function syncMySshIngress() {
   const ipResponse = await fetch('https://checkip.amazonaws.com')
   if (!ipResponse.ok) throw new Error(`checkip.amazonaws.com failed with status ${ipResponse.status}`)
   const cidr = `${(await ipResponse.text()).trim()}/32`
@@ -60,10 +66,12 @@ export async function syncMySshIngress () {
     throw new Error(`Bastion SG "${BASTION_SG_NAME}" not attached to instance ${INSTANCE_ID}`)
   }
 
-  const { SecurityGroups: [group] } = await ec2.describeSecurityGroups({ GroupIds: [groupId] })
-  const sshRanges = group.IpPermissions
-    .filter(p => p.IpProtocol === SSH.IpProtocol && p.FromPort === SSH.FromPort && p.ToPort === SSH.ToPort)
-    .flatMap(p => p.IpRanges || [])
+  const {
+    SecurityGroups: [group]
+  } = await ec2.describeSecurityGroups({ GroupIds: [groupId] })
+  const sshRanges = group.IpPermissions.filter(
+    p => p.IpProtocol === SSH.IpProtocol && p.FromPort === SSH.FromPort && p.ToPort === SSH.ToPort
+  ).flatMap(p => p.IpRanges || [])
 
   const alreadyAuthorized = sshRanges.some(range => range.CidrIp === cidr)
   const staleRanges = sshRanges
@@ -93,7 +101,7 @@ export async function syncMySshIngress () {
   console.log(`- SSH ingress updated on ${groupId}: ${cidr} (${description})`)
 }
 
-export async function listSecurityGroups () {
+export async function listSecurityGroups() {
   const { SecurityGroups: linked } = await getInstance()
   const groups = await ec2.describeSecurityGroups({ MaxResults: 1000 })
 

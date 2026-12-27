@@ -29,8 +29,16 @@ test('deletes only the branches whose latest pull request is merged and that got
   repo.commit('unpushed.txt')
   repo.git('checkout', 'main')
 
-  const pull = (/** @type {number} */ number, /** @type {string} */ headRefName, state = 'MERGED', overrides = {}) =>
-    ({ number, headRefName, state, headRefOid: base, isDraft: false, url: `u${number}`, isCrossRepository: false, ...overrides })
+  const pull = (/** @type {number} */ number, /** @type {string} */ headRefName, state = 'MERGED', overrides = {}) => ({
+    number,
+    headRefName,
+    state,
+    headRefOid: base,
+    isDraft: false,
+    url: `u${number}`,
+    isCrossRepository: false,
+    ...overrides
+  })
   const pulls = [
     pull(9, 'reopened', 'OPEN'),
     pull(8, 'reopened'),
@@ -42,12 +50,13 @@ test('deletes only the branches whose latest pull request is merged and that got
     pull(2, 'reused', 'MERGED', { headRefOid: 'older' }),
     pull(1, 'develop')
   ]
-  fakeSpawn(command => command[0] === 'gh' ? JSON.stringify(pulls) : undefined)
+  fakeSpawn(command => (command[0] === 'gh' ? JSON.stringify(pulls) : undefined))
   answerPrompts(({ choices }) => choices.map((/** @type {{ value: string }} */ { value }) => value))
 
   await prClean()
 
-  const branchesOf = (/** @type {(...args: string[]) => string} */ git) => git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split('\n')
+  const branchesOf = (/** @type {(...args: string[]) => string} */ git) =>
+    git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split('\n')
   const kept = ['closed', 'develop', 'fork', 'main', 'no-pull', 'reopened', 'reused']
   assert.deepEqual(branchesOf(repo.remoteGit), kept)
   assert.deepEqual(branchesOf(repo.git), [...kept, 'local-ahead'].sort())

@@ -56,7 +56,7 @@ test('should encode the project name again in the pull request url', () => {
   const remoteInfo = parseRemoteUrl('https://contoso.visualstudio.com/DefaultCollection/My%20Project/_git/MyRepo')
 
   assert.equal(
-    pullRequestUrl(/** @type {any} */(remoteInfo), 7),
+    pullRequestUrl(/** @type {any} */ (remoteInfo), 7),
     'https://dev.azure.com/contoso/My%20Project/_git/MyRepo/pullrequest/7'
   )
 })

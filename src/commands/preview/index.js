@@ -4,7 +4,7 @@ import { info } from '../../core/log.js'
 
 const PREVIEW_BRANCH = 'preview'
 
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('preview')
     .description('push current branch to preview environment')
@@ -12,7 +12,7 @@ export function install ({ program }) {
     .action(action)
 }
 
-export async function action (branch = PREVIEW_BRANCH) {
+export async function action(branch = PREVIEW_BRANCH) {
   // preview is a shared branch too, but overwriting it is what this command is for
   if (branch !== PREVIEW_BRANCH) refuseSharedBranch(branch, await resolveDefaultBranch(), 'force-push to')
 

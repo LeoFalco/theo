@@ -3,7 +3,17 @@
 import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
 import { warn } from '../../core/log.js'
-import { listPullRequests, pullRequestUrl, pullRequestsUrl, resolveCiStatus, resolveMergeState, shortRefName, summarizeVotes, withLabels, withPolicyEvaluations } from '../../core/azure.js'
+import {
+  listPullRequests,
+  pullRequestUrl,
+  pullRequestsUrl,
+  resolveCiStatus,
+  resolveMergeState,
+  shortRefName,
+  summarizeVotes,
+  withLabels,
+  withPolicyEvaluations
+} from '../../core/azure.js'
 import { ageInDays, pullLink } from '../../core/pulls.js'
 import { requireRemoteInfo } from '../../core/remote.js'
 import { hyperlink } from '../../utils/hyperlink.js'
@@ -21,7 +31,17 @@ const TITLE_LIMIT = 50
 // completed/all can hold thousands of pull requests and each row costs one more az call
 const CLOSED_LIMIT = 100
 
-const FIELDS = ['pullRequestId', 'title', 'creationDate', 'sourceRefName', 'mergeStatus', 'isDraft', 'createdBy', 'labels', 'reviewers']
+const FIELDS = [
+  'pullRequestId',
+  'title',
+  'creationDate',
+  'sourceRefName',
+  'mergeStatus',
+  'isDraft',
+  'createdBy',
+  'labels',
+  'reviewers'
+]
 
 // every cell is a single code unit so chalk-table, which pads by string length, stays aligned
 const MERGE_STATE_CELLS = {
@@ -44,7 +64,7 @@ const CI_STATUS_CELLS = {
  * @param {string | undefined} options.author
  * @param {boolean | undefined} options.json
  */
-export async function listAction (options) {
+export async function listAction(options) {
   const remoteInfo = await requireRemoteInfo()
 
   if (remoteInfo.provider !== 'azure') {
@@ -55,8 +75,16 @@ export async function listAction (options) {
 
   const progress = { enabled: !options.json }
 
-  const pullRequests = await withProgress('buscando pull requests...', () =>
-    listPullRequests(remoteInfo, { fields: FIELDS, status: options.status, top: isActive ? undefined : CLOSED_LIMIT }), progress)
+  const pullRequests = await withProgress(
+    'buscando pull requests...',
+    () =>
+      listPullRequests(remoteInfo, {
+        fields: FIELDS,
+        status: options.status,
+        top: isActive ? undefined : CLOSED_LIMIT
+      }),
+    progress
+  )
   const truncated = !isActive && pullRequests.length === CLOSED_LIMIT
 
   const filtered = pullRequests
@@ -72,8 +100,12 @@ export async function listAction (options) {
   if (truncated) warn(`showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
   const progressLabel = (/** @type {number} */ done) => `consultando CI e etiquetas... ${done}/${filtered.length}`
-  const details = await withProgress(progressLabel(0), async update =>
-    withLabels(remoteInfo, await withPolicyEvaluations(remoteInfo, filtered, done => update(progressLabel(done)))), progress)
+  const details = await withProgress(
+    progressLabel(0),
+    async update =>
+      withLabels(remoteInfo, await withPolicyEvaluations(remoteInfo, filtered, done => update(progressLabel(done)))),
+    progress
+  )
 
   if (options.json) {
     console.log(JSON.stringify(details, null, 2))
@@ -88,15 +120,17 @@ export async function listAction (options) {
  * @param {string | undefined} term
  * @returns {boolean}
  */
-function matchesAuthor (pullRequest, term) {
-  const search = String(term || '').trim().toLowerCase()
+function matchesAuthor(pullRequest, term) {
+  const search = String(term || '')
+    .trim()
+    .toLowerCase()
   const { displayName, uniqueName } = pullRequest.createdBy
 
   return `${displayName} ${uniqueName}`.toLowerCase().includes(search)
 }
 
 /** @param {Array<{ name: string, active?: boolean }>} labels */
-function formatLabels (labels) {
+function formatLabels(labels) {
   return labels
     .filter(label => label.active !== false)
     .map(label => label.name)
@@ -106,19 +140,24 @@ function formatLabels (labels) {
 /**
  * @param {{ details: AzurePullRequest[], remoteInfo: RemoteInfo }} params
  */
-function printTable ({ details, remoteInfo }) {
+function printTable({ details, remoteInfo }) {
   console.log('')
-  console.log(table([
-    ['#', ({ pullRequestId }) => pullLink(pullRequestId, pullRequestUrl(remoteInfo, pullRequestId))],
-    ['Título', formatTitle],
-    ['Autor', ({ createdBy }) => createdBy.displayName],
-    ['Branch', ({ sourceRefName }) => shortRefName(sourceRefName)],
-    ['Idade', ({ creationDate }) => `${ageInDays(creationDate)}d`],
-    ['Etiquetas', ({ labels }) => formatLabels(labels) || dim('-')],
-    ['Merge', ({ mergeStatus }) => MERGE_STATE_CELLS[resolveMergeState(mergeStatus)]],
-    ['CI', ({ policyEvaluations }) => CI_STATUS_CELLS[resolveCiStatus(policyEvaluations)]],
-    ['Review', ({ reviewers }) => formatVotes(summarizeVotes(reviewers))]
-  ], details))
+  console.log(
+    table(
+      [
+        ['#', ({ pullRequestId }) => pullLink(pullRequestId, pullRequestUrl(remoteInfo, pullRequestId))],
+        ['Título', formatTitle],
+        ['Autor', ({ createdBy }) => createdBy.displayName],
+        ['Branch', ({ sourceRefName }) => shortRefName(sourceRefName)],
+        ['Idade', ({ creationDate }) => `${ageInDays(creationDate)}d`],
+        ['Etiquetas', ({ labels }) => formatLabels(labels) || dim('-')],
+        ['Merge', ({ mergeStatus }) => MERGE_STATE_CELLS[resolveMergeState(mergeStatus)]],
+        ['CI', ({ policyEvaluations }) => CI_STATUS_CELLS[resolveCiStatus(policyEvaluations)]],
+        ['Review', ({ reviewers }) => formatVotes(summarizeVotes(reviewers))]
+      ],
+      details
+    )
+  )
 
   const listingUrl = pullRequestsUrl(remoteInfo)
 
@@ -130,7 +169,7 @@ function printTable ({ details, remoteInfo }) {
 /**
  * @param {AzurePullRequest} pullRequest
  */
-function formatTitle (pullRequest) {
+function formatTitle(pullRequest) {
   const title = truncate(pullRequest.title, TITLE_LIMIT)
 
   return pullRequest.isDraft ? `${yellow('[draft]')} ${title}` : title
@@ -139,7 +178,7 @@ function formatTitle (pullRequest) {
 /**
  * @param {import('../../core/azure.js').VoteSummary} summary
  */
-function formatVotes (summary) {
+function formatVotes(summary) {
   const parts = []
 
   if (summary.approved) parts.push(green(`✓${summary.approved}`))

@@ -11,11 +11,11 @@ import { requireRemoteInfo } from '../../core/remote.js'
  * @param {{ id?: string, branch?: string }} options
  * @returns {Promise<{ remoteInfo: import('../../core/remote.js').RemoteInfo, pullRequestId: number | null, branch: string | null }>}
  */
-export async function resolveTarget (options) {
+export async function resolveTarget(options) {
   const remoteInfo = await requireRemoteInfo()
 
   if (options.id == null) {
-    return { remoteInfo, pullRequestId: null, branch: options.branch || await currentBranch() }
+    return { remoteInfo, pullRequestId: null, branch: options.branch || (await currentBranch()) }
   }
 
   if (options.branch) throw new UserError('use either the pull request number or --branch, not both')
@@ -30,7 +30,7 @@ export async function resolveTarget (options) {
  * @param {string} value
  * @returns {number | null}
  */
-function parsePullRequestId (value) {
+function parsePullRequestId(value) {
   const text = value.trim().replace(/^#/, '')
 
   if (!/^\d+$/.test(text)) return null

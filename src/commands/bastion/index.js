@@ -1,34 +1,27 @@
 import chalk from 'chalk'
 import clipboard from 'clipboardy'
 import { oraPromise as loadingSpinner } from 'ora'
-import { getInstance, listSecurityGroups, setSecurityGroups, startInstance, stopInstance, syncMySshIngress } from './ec2.js'
+import {
+  getInstance,
+  listSecurityGroups,
+  setSecurityGroups,
+  startInstance,
+  stopInstance,
+  syncMySshIngress
+} from './ec2.js'
 
 const { blue, green, red } = chalk
 
-export function install ({ program }) {
-  const bastion = program
-    .command('bastion')
-    .description('Manage the FSM bastion EC2 instance')
+export function install({ program }) {
+  const bastion = program.command('bastion').description('Manage the FSM bastion EC2 instance')
 
-  bastion
-    .command('start', { isDefault: true })
-    .description('Starts the instance')
-    .action(start)
+  bastion.command('start', { isDefault: true }).description('Starts the instance').action(start)
 
-  bastion
-    .command('stop')
-    .description('Stops the instance')
-    .action(stop)
+  bastion.command('stop').description('Stops the instance').action(stop)
 
-  bastion
-    .command('state')
-    .description('Shows the instance state')
-    .action(state)
+  bastion.command('state').description('Shows the instance state').action(state)
 
-  bastion
-    .command('ip')
-    .description('Authorize current public IP for SSH on the bastion SG')
-    .action(syncIp)
+  bastion.command('ip').description('Authorize current public IP for SSH on the bastion SG').action(syncIp)
 
   bastion
     .command('group')
@@ -39,7 +32,7 @@ export function install ({ program }) {
     .action(group)
 }
 
-async function start () {
+async function start() {
   const instance = await loadingSpinner(startInstance(), {
     text: 'Starting instance...',
     failText: 'Failed to start instance',
@@ -58,7 +51,7 @@ async function start () {
   clipboard.writeSync(sshCommand)
 }
 
-async function stop () {
+async function stop() {
   await loadingSpinner(stopInstance(), {
     text: 'Stopping instance...',
     failText: 'Failed to stop instance',
@@ -66,13 +59,15 @@ async function stop () {
   })
 }
 
-async function state () {
-  const { State: { Name: name } } = await getInstance()
+async function state() {
+  const {
+    State: { Name: name }
+  } = await getInstance()
   const color = name === 'running' ? green : red
   console.log(blue(`instance state is ${color(name)}`))
 }
 
-async function syncIp () {
+async function syncIp() {
   await loadingSpinner(syncMySshIngress(), {
     text: 'Authorizing current IP for SSH...',
     failText: 'Failed to authorize current IP',
@@ -80,7 +75,7 @@ async function syncIp () {
   })
 }
 
-async function group ({ add, remove, search = '' }) {
+async function group({ add, remove, search = '' }) {
   const { linked, notLinked } = await listSecurityGroups()
   const matching = notLinked.filter(group => group.GroupId.includes(search) || group.GroupName.includes(search))
 
@@ -103,7 +98,7 @@ async function group ({ add, remove, search = '' }) {
   console.log('groups set')
 }
 
-function printGroups (title, total, groups) {
+function printGroups(title, total, groups) {
   console.log(title, total)
   for (const group of groups) console.log(` - ${group.GroupId} ${group.GroupName}`)
 }

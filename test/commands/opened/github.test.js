@@ -27,27 +27,40 @@ const openPull = {
  * @param {Array<Record<string, any>>} pulls
  * @returns {Promise<(url: string) => string | undefined>} the row of a pull request on the first table
  */
-async function list (pulls) {
+async function list(pulls) {
   /** @type {string[]} */
   const output = []
   spyOn(console, 'log').mockImplementation((...args) => {
     output.push(stripVTControlCharacters(args.join(' ')))
   })
-  spyOn(globalThis, 'fetch').mockImplementation(/** @type {any} */ (() => Promise.resolve(Response.json({ login: 'leo' }))))
+  spyOn(globalThis, 'fetch').mockImplementation(
+    /** @type {any} */ (() => Promise.resolve(Response.json({ login: 'leo' })))
+  )
   await fakeSearch(pulls)
-  fakeSpawn((command) => {
+  fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@github.com:contoso/r.git'
     return command.at(-1)?.endsWith('/members') ? '[{"login":"leo"}]' : '[{"name":"Time","slug":"time"}]'
   })
 
   await opened({ team: 'time' })
-  return url => output.join('\n').split('\n').find(line => line.includes(url))
+  return url =>
+    output
+      .join('\n')
+      .split('\n')
+      .find(line => line.includes(url))
 }
 
 const marks = (/** @type {string | undefined} */ row) => row?.match(/[✓✕—]/g)?.join('')
 
 test('shows the gates of each pull request, the quality one being an approval of the quality team', async () => {
-  const ghost = { ...openPull, url: 'pull-2', author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }
+  const ghost = {
+    ...openPull,
+    url: 'pull-2',
+    author: null,
+    reviews: { nodes: [{ author: null }] },
+    reviewDecision: 'CHANGES_REQUESTED',
+    mergeable: 'CONFLICTING'
+  }
   const row = await list([openPull, ghost])
 
   assert.match(row('pull-1') ?? '', /Leo/)

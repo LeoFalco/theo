@@ -15,13 +15,15 @@ import { run } from './exec.js'
 // git@ssh.dev.azure.com:v3/{org}/{project}/{repo}
 // ssh://git@ssh.dev.azure.com:22/v3/{org}/{project}/{repo}
 // {org}@vs-ssh.visualstudio.com:v3/{org}/{project}/{repo}
-const AZURE_SSH_PATTERN = /(?:ssh:\/\/)?(?:[^@/]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+)?[:/]v3\/([^/]+)\/([^/]+)\/(.+?)(?:\.git)?\/?$/
+const AZURE_SSH_PATTERN =
+  /(?:ssh:\/\/)?(?:[^@/]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+)?[:/]v3\/([^/]+)\/([^/]+)\/(.+?)(?:\.git)?\/?$/
 
 // https://{org}@dev.azure.com/{org}/{project}/_git/{repo}
 const AZURE_HTTPS_PATTERN = /https?:\/\/(?:[^@/]+@)?dev\.azure\.com\/([^/]+)\/(.+)\/_git\/(.+?)(?:\.git)?\/?$/
 
 // https://{org}.visualstudio.com/[DefaultCollection/]{project}/_git/{repo}
-const AZURE_VISUAL_STUDIO_PATTERN = /https?:\/\/(?:[^@/]+@)?([^./]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(.+)\/_git\/(.+?)(?:\.git)?\/?$/
+const AZURE_VISUAL_STUDIO_PATTERN =
+  /https?:\/\/(?:[^@/]+@)?([^./]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(.+)\/_git\/(.+?)(?:\.git)?\/?$/
 
 // git@github.com:{owner}/{repo}.git and https://github.com/{owner}/{repo}.git
 const GITHUB_PATTERN = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/
@@ -30,10 +32,9 @@ const GITHUB_PATTERN = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/
  * @param {string} url
  * @returns {RemoteInfo | null}
  */
-export function parseRemoteUrl (url) {
-  const azureMatch = url.match(AZURE_SSH_PATTERN)
-    || url.match(AZURE_HTTPS_PATTERN)
-    || url.match(AZURE_VISUAL_STUDIO_PATTERN)
+export function parseRemoteUrl(url) {
+  const azureMatch =
+    url.match(AZURE_SSH_PATTERN) || url.match(AZURE_HTTPS_PATTERN) || url.match(AZURE_VISUAL_STUDIO_PATTERN)
 
   if (azureMatch) {
     const [, organization, project, repository] = azureMatch
@@ -65,18 +66,19 @@ export function parseRemoteUrl (url) {
 /**
  * @returns {Promise<RemoteInfo | null>} null outside a repository or on an unknown forge
  */
-export async function getRemoteInfo () {
+export async function getRemoteInfo() {
   return parseRemoteUrl((await run(['git', 'remote', 'get-url', 'origin'], { log: 'none' })).stdout)
 }
 
 /** @returns {Promise<RemoteInfo>} */
-export async function requireRemoteInfo () {
+export async function requireRemoteInfo() {
   const remoteInfo = await getRemoteInfo()
-  if (!remoteInfo) throw new UserError('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
+  if (!remoteInfo)
+    throw new UserError('could not identify the forge of remote "origin", expected a GitHub or Azure DevOps url')
   return remoteInfo
 }
 
-function decode (value) {
+function decode(value) {
   try {
     return decodeURIComponent(value)
   } catch {

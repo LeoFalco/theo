@@ -11,17 +11,20 @@ import { warn } from './log.js'
  * @param {string} selection - GraphQL fields of `PullRequest`
  * @returns {Promise<Array<Record<string, any>>>}
  */
-export async function searchPullRequests (searchQuery, selection) {
+export async function searchPullRequests(searchQuery, selection) {
   // first: 50, not 100: with nested connections a page of 100 takes ~10s and sometimes fails with a 502
   const octokit = await getOctokit()
-  const { search } = await octokit.graphql.paginate(`#graphql
+  const { search } = await octokit.graphql.paginate(
+    `#graphql
     query ($searchQuery: String!, $cursor: String) {
       search(type: ISSUE, query: $searchQuery, first: 50, after: $cursor) {
         pageInfo { hasNextPage endCursor }
         nodes { ... on PullRequest { ${selection} } }
       }
     }
-  `, { searchQuery })
+  `,
+    { searchQuery }
+  )
   return search.nodes
 }
 
@@ -32,18 +35,20 @@ export async function searchPullRequests (searchQuery, selection) {
  * @param {string} params.qualifiers - search qualifiers, e.g. `is:open sort:created-desc`
  * @param {string} params.selection - GraphQL fields of `PullRequest`
  */
-export async function searchTeamPullRequests ({ members, qualifiers, selection }) {
+export async function searchTeamPullRequests({ members, qualifiers, selection }) {
   const organization = requireGithubOrg()
 
-  const results = await Promise.all(members.map(async (member) => {
-    const searchQuery = `is:pr org:${organization} ${qualifiers} author:${member}`
-    console.log(`Query [${member}]:`, searchQuery)
-    const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
+  const results = await Promise.all(
+    members.map(async member => {
+      const searchQuery = `is:pr org:${organization} ${qualifiers} author:${member}`
+      console.log(`Query [${member}]:`, searchQuery)
+      const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
 
-    console.log(`${member}: ${pulls.length} pull requests encontrados`)
+      console.log(`${member}: ${pulls.length} pull requests encontrados`)
 
-    return pulls
-  }))
+      return pulls
+    })
+  )
 
   const pulls = results.flat()
 
@@ -97,7 +102,7 @@ const IGNORED_CHECK = 'PR Pattern'
  * inside the same run needs nothing, GitHub already replaces its check.
  * @param {Check[]} checks
  */
-function withoutSupersededRuns (checks) {
+function withoutSupersededRuns(checks) {
   /** @type {Map<string, number>} */
   const latest = new Map()
   const runOf = (/** @type {Check} */ { checkSuite }) => {
@@ -108,7 +113,7 @@ function withoutSupersededRuns (checks) {
   for (const run of checks.map(runOf)) {
     if (run) latest.set(run.key, Math.max(run.id, latest.get(run.key) ?? 0))
   }
-  return checks.filter((check) => {
+  return checks.filter(check => {
     const run = runOf(check)
     return !run || run.id === latest.get(run.key)
   })
@@ -118,7 +123,7 @@ function withoutSupersededRuns (checks) {
  * @param {Record<string, any>} pull - selected with CHECKS_SELECTION
  * @returns {{ status: import('./pulls.js').CiStatus, failed: Check[] }}
  */
-export function summarizeChecks (pull) {
+export function summarizeChecks(pull) {
   /** @type {Check[]} */
   const contexts = pull.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []
   const checks = withoutSupersededRuns(contexts).filter(({ name }) => name !== IGNORED_CHECK)
@@ -137,9 +142,22 @@ export function summarizeChecks (pull) {
  * @param {number} limit
  * @returns {Promise<Array<{ branch: string, headSha: string, fromFork: boolean, number: number, state: import('./pulls.js').PullState, url: string }>>}
  */
-export async function listPullRequests (limit) {
+export async function listPullRequests(limit) {
   /** @type {Array<{ number: number, state: string, isDraft: boolean, headRefName: string, headRefOid: string, url: string, isCrossRepository: boolean }>} */
-  const pulls = await $(['gh', 'pr', 'list', '--state', 'all', '--limit', String(limit), '--json', 'number,state,isDraft,headRefName,headRefOid,url,isCrossRepository'], { json: true, log: 'none' })
+  const pulls = await $(
+    [
+      'gh',
+      'pr',
+      'list',
+      '--state',
+      'all',
+      '--limit',
+      String(limit),
+      '--json',
+      'number,state,isDraft,headRefName,headRefOid,url,isCrossRepository'
+    ],
+    { json: true, log: 'none' }
+  )
 
   return pulls.map(pull => ({
     branch: pull.headRefName,
@@ -155,7 +173,7 @@ export async function listPullRequests (limit) {
  * Teams of the organization, or none when they cannot be queried.
  * @returns {Promise<Array<{ name: string, slug: string }>>}
  */
-export async function listTeams () {
+export async function listTeams() {
   const teams = await queryList(`/orgs/${requireGithubOrg()}/teams`)
   return teams.map(({ name, slug }) => ({ name, slug }))
 }
@@ -165,7 +183,7 @@ export async function listTeams () {
  * @param {{ slug?: string }} team
  * @returns {Promise<string[]>}
  */
-export async function listTeamMembers ({ slug }) {
+export async function listTeamMembers({ slug }) {
   const members = await queryList(`/orgs/${requireGithubOrg()}/teams/${slug}/members`)
   return members.map(({ login }) => login)
 }
@@ -174,7 +192,7 @@ export async function listTeamMembers ({ slug }) {
  * @param {string} path
  * @returns {Promise<Array<Record<string, any>>>}
  */
-async function queryList (path) {
+async function queryList(path) {
   const { success, stdout } = await run(['gh', 'api', '--paginate', path], { log: 'none' })
   return success ? JSON.parse(stdout) : []
 }
@@ -185,11 +203,14 @@ async function queryList (path) {
  * @param {string} commitSha
  * @returns {Promise<{ databaseId: number, url: string, name: string }>}
  */
-export async function findPushRun (commitSha) {
+export async function findPushRun(commitSha) {
   for (let attempt = 0; attempt <= 3; attempt++) {
     if (attempt > 0) warn(`Failed to get url, retrying ${attempt}`)
     await Bun.sleep(1000)
-    const [pushRun] = await $(['gh', 'run', 'list', '--commit', commitSha, '--event', 'push', '--json', 'databaseId,url,name'], { json: true })
+    const [pushRun] = await $(
+      ['gh', 'run', 'list', '--commit', commitSha, '--event', 'push', '--json', 'databaseId,url,name'],
+      { json: true }
+    )
     if (pushRun) return pushRun
   }
   throw new Error('Failed to get url after 3 retries')

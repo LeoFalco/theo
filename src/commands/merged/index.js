@@ -22,7 +22,7 @@ import { watchPublish } from './publish.js'
  * @param {Object} param
  * @param {import('commander').Command} param.program
  */
-export function install ({ program }) {
+export function install({ program }) {
   program
     .command('merged')
     .description('list merged pull requests')
@@ -33,7 +33,7 @@ export function install ({ program }) {
 }
 
 /** @param {{ from?: string, to?: string, team?: string }} options */
-export async function action (options) {
+export async function action(options) {
   const remoteInfo = await getRemoteInfo()
 
   const { name: team, members } = await promptTeam(options.team, remoteInfo)
@@ -61,20 +61,25 @@ export async function action (options) {
  * @param {string} to - 'yyyy-MM-dd'
  * @returns {T[]}
  */
-function mergedBetween (pulls, from, to) {
+function mergedBetween(pulls, from, to) {
   return pulls
     .filter(pull => pull.mergedAt.slice(0, 10) >= from && pull.mergedAt.slice(0, 10) <= to)
     .sort((left, right) => left.mergedAt.localeCompare(right.mergedAt))
 }
 
 /** @param {MergedPull[]} pulls */
-function render (pulls) {
+function render(pulls) {
   console.log('')
   console.log('PRs publicados')
-  console.log(table([
-    ['Link', pull => pull.url],
-    ['Author', pull => authorLabel(pull.author)],
-    ['Title', pull => truncate(pull.title, 83)],
-    ['Merged At', pull => pull.mergedAt]
-  ], pulls))
+  console.log(
+    table(
+      [
+        ['Link', pull => pull.url],
+        ['Author', pull => authorLabel(pull.author)],
+        ['Title', pull => truncate(pull.title, 83)],
+        ['Merged At', pull => pull.mergedAt]
+      ],
+      pulls
+    )
+  )
 }

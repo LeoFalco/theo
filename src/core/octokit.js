@@ -7,11 +7,11 @@ import { $ } from './exec.js'
 let octokit
 
 /** @returns {Promise<Octokit>} the one client of the process, authenticated as the user of gh */
-export function getOctokit () {
+export function getOctokit() {
   octokit ??= createOctokit()
   return octokit
 }
 
-async function createOctokit () {
-  return new Octokit({ auth: process.env.GH_TOKEN || await $(['gh', 'auth', 'token'], { log: 'none' }) })
+async function createOctokit() {
+  return new Octokit({ auth: process.env.GH_TOKEN || (await $(['gh', 'auth', 'token'], { log: 'none' })) })
 }
