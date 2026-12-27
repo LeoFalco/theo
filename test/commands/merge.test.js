@@ -1,32 +1,44 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, test } from 'bun:test'
+import { afterEach, beforeEach, test } from 'bun:test'
 import { action as merge } from '../../src/commands/merge/index.js'
+import { createRepo } from '../helpers/repo.js'
 import { fakeSpawn } from '../helpers/spawn.js'
 
 const options = { confirm: true, admin: false, wait: false, approve: false }
 
 /** @type {ReturnType<typeof fakeSpawn>} */
 let spawn
-afterEach(() => spawn.restore())
+/** @type {ReturnType<typeof createRepo>} */
+let repo
+beforeEach(() => {
+  repo = createRepo()
+  repo.git('branch', '--set-upstream-to', 'origin/main')
+})
+afterEach(() => {
+  spawn.restore()
+  repo.cleanup()
+})
 
 /**
  * @param {(command: string) => boolean} mergeSucceeds
- * @param {{ localHead?: string, branch?: string }} [state]
+ * @param {string} [branch]
  */
-function fakeForge (mergeSucceeds, { localHead = 'aaa', branch = 'feat' } = {}) {
+function fakeForge (mergeSucceeds, branch = 'feat') {
+  repo.git('checkout', '-b', branch)
+  repo.commit('a.txt')
+  const headRefOid = repo.git('rev-parse', 'HEAD')
   spawn = fakeSpawn((command) => {
+    if (command[0] !== 'gh') return undefined
     const line = command.join(' ')
     if (line.startsWith('gh pr merge')) return mergeSucceeds(line) ? '' : { exitCode: 1 }
-    if (line.includes('headRefOid')) return JSON.stringify({ url: 'u', headRefOid: 'aaa', baseRefName: 'main' })
+    if (line.startsWith('gh pr view')) return JSON.stringify({ url: 'u', headRefOid, baseRefName: 'main' })
     if (line.startsWith('gh run list')) return line.endsWith('queued') ? '[{"databaseId":7}]' : '[]'
-    if (line === 'git rev-parse HEAD') return localHead
-    if (line.includes('--symref')) return 'ref: refs/heads/main\tHEAD'
-    if (line.includes('--abbrev-ref')) return branch
     return ''
   })
 }
+const branches = () => repo.git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split('\n')
 const linesOf = (/** @type {string} */ prefix) => spawn.calls.map(command => command.join(' ')).filter(line => line.startsWith(prefix))
 
 test('falls back from the normal to the auto merge, never to the admin one', async () => {
@@ -34,7 +46,7 @@ test('falls back from the normal to the auto merge, never to the admin one', asy
   await merge(options)
 
   assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash --delete-branch', 'gh pr merge --auto --squash --delete-branch'])
-  assert.deepEqual(linesOf('git branch -D'), [], 'the merge did not happen yet')
+  assert.deepEqual(branches(), ['feat', 'main'], 'the merge did not happen yet')
 })
 
 test('--admin merges first with admin, then cancels the runs and deletes the local branch', async () => {
@@ -43,18 +55,19 @@ test('--admin merges first with admin, then cancels the runs and deletes the loc
 
   assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --admin --squash --delete-branch'])
   assert.deepEqual(linesOf('gh run cancel'), ['gh run cancel 7'])
-  assert.deepEqual(linesOf('git branch -D'), ['git branch -D feat'])
+  assert.deepEqual(branches(), ['main'])
 })
 
 test('refuses to merge when local HEAD differs from the pull request head', async () => {
-  fakeForge(() => true, { localHead: 'bbb' })
+  fakeForge(() => true)
+  repo.commit('unpushed.txt')
   await assert.rejects(merge(options), /push \(or pull\) first/)
   assert.deepEqual(linesOf('gh pr merge'), [])
 })
 
 test('keeps a shared branch after merging it', async () => {
-  fakeForge(() => true, { branch: 'develop' })
+  fakeForge(() => true, 'develop')
   await merge(options)
   assert.deepEqual(linesOf('gh pr merge'), ['gh pr merge --squash'])
-  assert.deepEqual(linesOf('git branch -D'), [])
+  assert.deepEqual(branches(), ['develop', 'main'])
 })

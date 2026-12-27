@@ -6,7 +6,7 @@
  * @template Item, Result
  * @param {Item[]} items
  * @param {number} limit
- * @param {(item: Item, index: number) => Promise<Result>} task
+ * @param {(item: Item) => Promise<Result>} task
  * @returns {Promise<Result[]>}
  */
 export async function mapWithConcurrency (items, limit, task) {
@@ -18,7 +18,7 @@ export async function mapWithConcurrency (items, limit, task) {
   async function worker () {
     while (cursor < items.length) {
       const index = cursor++
-      results[index] = await task(items[index], index)
+      results[index] = await task(items[index])
     }
   }
 

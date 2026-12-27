@@ -56,7 +56,7 @@ Two behaviours found on Windows, both already handled for every `az` call:
 
 ## Tests
 
-Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`; the ones it returns `undefined` for, such as git, run for real. Do not mock theo's own modules: `mock.module` leaks into the other test files.
+Tests check behavior through the exported functions. `test/helpers/repo.js` creates a real git repository with an `origin`, and `test/helpers/spawn.js` fakes the processes theo starts (`gh`, `az`) at `Bun.spawn`; the ones it returns `undefined` for, such as git, run for real. `test/helpers/github.js` answers the pull request search of octokit. Do not mock theo's own modules: `mock.module` leaks into the other test files.
 
 ## Code Style
 

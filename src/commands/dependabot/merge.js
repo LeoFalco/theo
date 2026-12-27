@@ -29,7 +29,8 @@ const describeCheck = ({ name, title, summary, context, description }) =>
   [name ?? context, title, summary?.split('\n')[0], description].filter(Boolean).join(' — ')
 
 async function approvePr (owner, repoName, prNumber, sha) {
-  await getOctokit().rest.pulls.createReview({
+  const octokit = await getOctokit()
+  await octokit.rest.pulls.createReview({
     owner,
     repo: repoName,
     pull_number: prNumber,
@@ -41,7 +42,8 @@ async function approvePr (owner, repoName, prNumber, sha) {
 
 // O sha é o head cujo CI foi lido: se o Dependabot fez rebase depois, o GitHub responde 409.
 async function mergePr (owner, repoName, prNumber, sha) {
-  await getOctokit().rest.pulls.merge({
+  const octokit = await getOctokit()
+  await octokit.rest.pulls.merge({
     owner,
     repo: repoName,
     pull_number: prNumber,

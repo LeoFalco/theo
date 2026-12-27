@@ -50,10 +50,8 @@ function Show-Changelog([string]$installDir, [string]$oldHead) {
 
 Write-Step 'Installing theo...'
 
-foreach ($tool in @('git')) {
-  if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-    throw "$tool is required but was not found in PATH."
-  }
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+  throw 'git is required but was not found in PATH.'
 }
 
 if (-not (Test-Path $installDir)) {

@@ -9,6 +9,9 @@ import { warn } from './log.js'
 /** @type {{ log: 'none' }} */
 const QUIET = { log: 'none' }
 
+/** How many git processes run at once. */
+export const GIT_CONCURRENCY = 8
+
 /**
  * Branch default do origin. Pergunta ao servidor porque `refs/remotes/origin/HEAD` local fica
  * velho quando a default muda depois do clone, e o resultado decide o que é protegido de deleção.
@@ -51,8 +54,9 @@ export function refuseSharedBranch (branch, defaultBranch, operation) {
 
 /** @returns {Promise<string>} the checked out branch */
 export async function currentBranch () {
-  const branch = await $(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], QUIET)
-  if (branch === 'HEAD') throw new UserError('HEAD is detached, check out a branch first')
+  // not `rev-parse --abbrev-ref`: it prints `heads/<branch>` when a tag has the same name
+  const branch = await $(['git', 'branch', '--show-current'], QUIET)
+  if (!branch) throw new UserError('HEAD is detached, check out a branch first')
   return branch
 }
 
@@ -163,7 +167,7 @@ function baseUpdateError (baseBranch, stderr) {
  * @param {string} branch
  */
 export function forcePush (branch) {
-  return $(['git', 'push', '-u', 'origin', branch, '--force-with-lease', '--force-if-includes', '--no-verify'])
+  return $(['git', 'push', '-u', 'origin', `refs/heads/${branch}`, '--force-with-lease', '--force-if-includes', '--no-verify'])
 }
 
 /**
@@ -200,17 +204,18 @@ export function deleteRemoteBranches (branches) {
  * @returns {Promise<Map<string, string>>} motivo de cada branch rejeitada
  */
 export function forcePushBranches (expected) {
-  return pushBranches([...expected].map(([branch, sha]) => `--force-with-lease=${branch}:${sha}`), [...expected.keys()])
+  return pushBranches([...expected].map(([branch, sha]) => `--force-with-lease=refs/heads/${branch}:${sha}`), [...expected.keys()])
 }
 
 /**
- * Sem --atomic cada ref é independente: uma branch sem permissão não impede as outras.
+ * Sem --atomic cada ref é independente: uma branch sem permissão não impede as outras. O nome curto
+ * seria recusado quando existe uma tag homônima.
  * @param {string[]} flags
  * @param {string[]} branches
  * @returns {Promise<Map<string, string>>}
  */
 async function pushBranches (flags, branches) {
-  const result = await run(['git', 'push', '--porcelain', '--no-verify', ...flags, 'origin', ...branches])
+  const result = await run(['git', 'push', '--porcelain', '--no-verify', ...flags, 'origin', ...branches.map(branch => `refs/heads/${branch}`)])
   /** @type {Map<string, string>} */
   const rejected = new Map()
   // --porcelain traz uma linha `!\t<src>:<dst>\t<motivo>` por ref rejeitada

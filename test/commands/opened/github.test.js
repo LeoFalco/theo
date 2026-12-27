@@ -1,24 +1,12 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { afterEach, mock, spyOn, test } from 'bun:test'
+import { afterEach, mock, test } from 'bun:test'
 import { fetchOpenedPulls } from '../../../src/commands/opened/github.js'
-import { getOctokit } from '../../../src/core/octokit.js'
+import { QUALITY_TEAM } from '../../../src/core/constants.js'
+import { fakeSearch } from '../../helpers/github.js'
 
-process.env.GH_TOKEN ||= 'test'
-const { GITHUB_ORG } = process.env
-
-afterEach(() => {
-  mock.restore()
-  if (GITHUB_ORG === undefined) delete process.env.GITHUB_ORG
-  else process.env.GITHUB_ORG = GITHUB_ORG
-})
-
-/** @param {Array<Record<string, any>>} nodes */
-function fakeSearch (nodes) {
-  process.env.GITHUB_ORG = 'contoso'
-  return spyOn(getOctokit().graphql, 'paginate').mockResolvedValue({ search: { nodes } })
-}
+afterEach(() => mock.restore())
 
 const openPull = {
   url: 'u',
@@ -29,12 +17,12 @@ const openPull = {
   reviewDecision: 'APPROVED',
   author: { login: 'leo', name: 'Leo' },
   labels: { nodes: [] },
-  reviews: { nodes: [{ author: { login: 'panegace' } }] },
+  reviews: { nodes: [{ author: { login: QUALITY_TEAM[0] } }] },
   commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
 }
 
 test('normalizes an open pull request, the quality gate being an approval of the quality team', async () => {
-  fakeSearch([openPull, { ...openPull, author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }])
+  await fakeSearch([openPull, { ...openPull, author: null, reviews: { nodes: [{ author: null }] }, reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING' }])
   const [{ age, ...first }, ghost] = await fetchOpenedPulls({ members: ['leo'] })
 
   assert.ok(age >= 1)
@@ -43,6 +31,6 @@ test('normalizes an open pull request, the quality gate being an approval of the
 })
 
 test('leaves out the pull requests labeled to wait', async () => {
-  fakeSearch([{ ...openPull, labels: { nodes: [{ name: 'Wait deploy' }] } }])
+  await fakeSearch([{ ...openPull, labels: { nodes: [{ name: 'Wait deploy' }] } }])
   assert.deepEqual(await fetchOpenedPulls({ members: ['leo'] }), [])
 })

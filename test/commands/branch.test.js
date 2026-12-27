@@ -2,6 +2,7 @@
 
 import assert from 'node:assert'
 import { join, resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { afterEach, beforeEach, mock, spyOn, test } from 'bun:test'
 import { action as branch } from '../../src/commands/branch/index.js'
 import { createRepo } from '../helpers/repo.js'
@@ -16,7 +17,7 @@ beforeEach(() => {
   repo = createRepo()
   output = []
   spyOn(console, 'log').mockImplementation((...args) => {
-    output.push(args.join(' '))
+    output.push(stripVTControlCharacters(args.join(' ')))
   })
 })
 afterEach(() => {

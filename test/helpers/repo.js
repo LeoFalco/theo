@@ -33,6 +33,9 @@ export function createRepo (defaultBranch = 'main') {
     run('config', 'commit.gpgSign', 'false')
     run('config', 'tag.gpgSign', 'false')
     run('config', 'tag.forceSignAnnotated', 'false')
+    run('config', 'branch.autoSetupMerge', 'true')
+    run('config', 'core.logAllRefUpdates', 'true')
+    run('config', 'status.showUntrackedFiles', 'normal')
   }
 
   gitAt(root)('init', '--bare', '-b', defaultBranch, remote)
@@ -60,7 +63,7 @@ export function createRepo (defaultBranch = 'main') {
     /** Another clone of origin, for the pushes of a colleague. */
     clone () {
       const path = join(root, 'colleague')
-      gitAt(root)('clone', '-q', remote, path)
+      gitAt(root)('clone', '-q', '-o', 'origin', remote, path)
       configure(gitAt(path))
       return gitAt(path)
     },

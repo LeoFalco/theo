@@ -7,12 +7,12 @@ import { mapWithConcurrency } from '../../src/utils/concurrency.js'
 test('should keep the results aligned with the input order', async () => {
   const delays = [30, 1, 20, 5]
 
-  const results = await mapWithConcurrency(delays, 2, async (delay, index) => {
+  const results = await mapWithConcurrency(delays, 2, async (delay) => {
     await new Promise(resolve => setTimeout(resolve, delay))
-    return index
+    return delay
   })
 
-  assert.deepEqual(results, [0, 1, 2, 3])
+  assert.deepEqual(results, delays)
 })
 
 test('should never run more tasks than the concurrency limit at once', async () => {

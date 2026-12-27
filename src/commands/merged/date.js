@@ -18,7 +18,7 @@ export function saoPauloDateTime (date) {
  * @param {Date} date
  * @returns {string} 'yyyy-MM-dd' in America/Sao_Paulo
  */
-export function saoPauloDay (date) {
+function saoPauloDay (date) {
   return saoPauloDateTime(date).slice(0, 10)
 }
 
@@ -35,13 +35,13 @@ export function addDays (day, amount) {
  * Resolves the 'today' and 'yesterday' keywords to a day in America/Sao_Paulo.
  *
  * @param {string} value
- * @param {Date} [now]
  * @returns {string | null} 'yyyy-MM-dd', or null when the value is not a keyword
  */
-export function relativeDay (value, now = new Date()) {
+function relativeDay (value) {
   const keyword = value.toLowerCase()
-  if (keyword === 'today') return saoPauloDay(now)
-  if (keyword === 'yesterday') return addDays(saoPauloDay(now), -1)
+  const today = saoPauloDay(new Date())
+  if (keyword === 'today') return today
+  if (keyword === 'yesterday') return addDays(today, -1)
   return null
 }
 

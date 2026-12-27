@@ -48,7 +48,7 @@ export async function action (options) {
 
 async function push (branch, { force }) {
   const isMine = await ownAuthorFilter()
-  const author = await $(['git', 'log', '-1', '--pretty=format:%ae', branch])
+  const author = await $(['git', 'log', '-1', '--pretty=format:%ae', 'HEAD'])
 
   if (!isMine(author)) {
     if (!force) {

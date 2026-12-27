@@ -5,9 +5,9 @@ import inquirer from 'inquirer'
 import { afterEach, mock, spyOn, test } from 'bun:test'
 import { mergeAction } from '../../../src/commands/dependabot/merge.js'
 import { getOctokit } from '../../../src/core/octokit.js'
+import { fakeSearch } from '../../helpers/github.js'
 import { fakeSpawn } from '../../helpers/spawn.js'
 
-process.env.GH_TOKEN ||= 'test'
 afterEach(() => mock.restore())
 
 test('the approval and the merge are pinned to the commit whose CI was read', async () => {
@@ -22,7 +22,7 @@ test('the approval and the merge are pinned to the commit whose CI was read', as
     commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
   }
   fakeSpawn(() => 'git@github.com:LeoFalco/theo.git')
-  spyOn(getOctokit().graphql, 'paginate').mockResolvedValue({ search: { nodes: [pull] } })
+  await fakeSearch([pull])
   spyOn(inquirer, 'prompt').mockImplementation(/** @type {any} */ (([{ choices }]) => ({ selected: [choices[0].value] })))
 
   /** @type {any[]} */
@@ -31,7 +31,7 @@ test('the approval and the merge are pinned to the commit whose CI was read', as
     sent.push(options)
     return /** @type {any} */ ({ data: {} })
   }
-  const { hook } = getOctokit()
+  const { hook } = await getOctokit()
   hook.wrap('request', capture)
   try {
     await mergeAction({ all: false })
