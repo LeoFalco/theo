@@ -17,15 +17,15 @@ Configurar o arquivo `.github/dependabot.yml` para automatizar a atualização d
 
 Agrupe as dependências usando os seguintes critérios de padrões (`patterns`):
 
-* **Angular Ecosystem:** `@angular/*`, `@schematics/*`, `rxjs`, `zone.js`. (caso o projeto use angular)
-* **Serverless:** `serverless`, `@serverless/*`.
-* **AWS:** `aws-sdk`, `@aws-sdk/*`.
-* **Web Frameworks:** `express`, `@types/express`, `fastify`, `nest`, `cors`, `helmet`.
-* **Build & Bundling:** `esbuild`, `tsup`, `vite`, `webpack`, `rollup`.
-* **Testing Suite:** `jest`, `vitest`, `cypress`, `playwright`, `@testing-library/*`.
-* **Linting & Style:** `eslint`, `prettier`, `@typescript-eslint/*`, `stylelint`, `qodana`.
-* **Infrastructure (GitHub Actions):** Adicione um bloco de atualização para `github-actions` agrupando todas as actions em um grupo chamado `actions-updates`.
-* **Others:** Crie um grupo final chamado `others` que capture todas as dependências restantes (`*`) para garantir que nada fique isolado em PRs individuais.
+- **Angular Ecosystem:** `@angular/*`, `@schematics/*`, `rxjs`, `zone.js`. (caso o projeto use angular)
+- **Serverless:** `serverless`, `@serverless/*`.
+- **AWS:** `aws-sdk`, `@aws-sdk/*`.
+- **Web Frameworks:** `express`, `@types/express`, `fastify`, `nest`, `cors`, `helmet`.
+- **Build & Bundling:** `esbuild`, `tsup`, `vite`, `webpack`, `rollup`.
+- **Testing Suite:** `jest`, `vitest`, `cypress`, `playwright`, `@testing-library/*`.
+- **Linting & Style:** `eslint`, `prettier`, `@typescript-eslint/*`, `stylelint`, `qodana`.
+- **Infrastructure (GitHub Actions):** Adicione um bloco de atualização para `github-actions` agrupando todas as actions em um grupo chamado `actions-updates`.
+- **Others:** Crie um grupo final chamado `others` que capture todas as dependências restantes (`*`) para garantir que nada fique isolado em PRs individuais.
 
 ### **Template de Saída Esperado**
 
