@@ -118,7 +118,7 @@ async function merge({ admin, keepBranch }) {
   /** @type {Array<{ name: string, flags: string[], mergeStatus: 'done' | 'pending' }>} */
   const mergeTypes = [
     // admin skips failing checks and missing reviews, so it only runs when asked for
-    ...(admin ? [{ name: 'admin', flags: ['--admin'], mergeStatus: 'done' }] : []),
+    ...(admin ? [{ name: 'admin', flags: ['--admin'], mergeStatus: /** @type {const} */ ('done') }] : []),
     { name: 'normal', flags: [], mergeStatus: 'done' },
     { name: 'auto', flags: ['--auto'], mergeStatus: 'pending' }
   ]

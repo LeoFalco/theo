@@ -11,6 +11,10 @@ export function install({ program }) {
     .action(action)
 }
 
+/**
+ * @param {string | undefined} branchOrTagName
+ * @param {{ remote?: boolean }} options
+ */
 export async function action(branchOrTagName, { remote }) {
   const name = (branchOrTagName || '').trim().replace(/^origin\//, '') || (await currentBranch())
 

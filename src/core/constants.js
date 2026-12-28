@@ -21,6 +21,7 @@ const FSM_MAINTENANCE_TEAM_MEMBERS = [
 
 const QUALITY_TEAM = ['viniciusfantoli', 'panegace', 'giovanalmeida2']
 
+/** @type {Record<string, string[]>} */
 const TEAMS = {
   TODOS: [...GRID_PROJECT_TEAM_MEMBERS, ...FSM_PROJECT_TEAM_MEMBERS, ...FSM_MAINTENANCE_TEAM_MEMBERS],
   GRID: GRID_PROJECT_TEAM_MEMBERS,

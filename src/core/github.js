@@ -35,6 +35,7 @@ export async function searchPullRequests(searchQuery, selection) {
  * @param {string[]} params.members
  * @param {string} params.qualifiers - search qualifiers, e.g. `is:open sort:created-desc`
  * @param {string} params.selection - GraphQL fields of `PullRequest`
+ * @returns {Promise<Array<Record<string, any>>>}
  */
 export async function searchTeamPullRequests({ members, qualifiers, selection }) {
   const organization = requireGithubOrg()

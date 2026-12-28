@@ -20,7 +20,7 @@ async function sync(IpRanges) {
   const changes = []
   const record = (/** @type {string} */ change) =>
     /** @type {any} */ (
-      ({ IpPermissions: [permission] }) => {
+      (/** @type {any} */ { IpPermissions: [permission] }) => {
         changes.push(
           `${change} ${permission.IpRanges.map((/** @type {{ CidrIp: string, Description?: string }} */ { CidrIp, Description = '' }) => `${CidrIp} ${Description}`.trim())}`
         )

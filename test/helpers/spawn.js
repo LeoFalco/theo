@@ -17,7 +17,7 @@ export function fakeSpawn(respond) {
 
   spyOn(Bun, 'spawn').mockImplementation(
     /** @type {any} */ (
-      ([file, ...args], options) => {
+      (/** @type {string[]} */ [file, ...args], /** @type {any} */ options) => {
         const command = [basename(file).replace(/\.\w+$/, ''), ...args]
         calls.push(command)
         const response = respond(command)
