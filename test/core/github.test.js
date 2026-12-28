@@ -1,8 +1,11 @@
 // @ts-check
 
 import assert from 'node:assert'
-import { test } from 'bun:test'
-import { summarizeChecks } from '../../src/core/github.js'
+import { afterEach, mock, test } from 'bun:test'
+import { searchTeamPullRequests, summarizeChecks } from '../../src/core/github.js'
+import { fakeSearch } from '../helpers/github.js'
+
+afterEach(() => mock.restore())
 
 /** @typedef {import('../../src/core/github.js').Check} Check */
 const summarize = (/** @type {Check[]} */ nodes) =>
@@ -67,4 +70,17 @@ test('a success does not hide the failure of another check with the same name', 
     ]),
     'rejected'
   )
+})
+
+test('a team is searched at once, and one without members never searches the whole organization', async () => {
+  const search = await fakeSearch([{ url: 'pull', author: { login: 'Ana', name: 'Ana' } }])
+  const find = (/** @type {string[]} */ members) =>
+    searchTeamPullRequests({ members, qualifiers: 'is:open', selection: 'url' })
+
+  assert.deepEqual(await find([]), [])
+  assert.equal(search.mock.calls.length, 0)
+
+  assert.equal((await find(['ana', 'leo'])).length, 1)
+  assert.equal(search.mock.calls.length, 1)
+  assert.match(String(/** @type {any} */ (search.mock.calls[0][1]).searchQuery), /author:ana author:leo$/)
 })
