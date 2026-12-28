@@ -39,20 +39,20 @@ export async function searchPullRequests(searchQuery, selection) {
 export async function searchTeamPullRequests({ members, qualifiers, selection }) {
   const organization = requireGithubOrg()
 
-  const results = await Promise.all(
-    members.map(async member => {
-      const searchQuery = `is:pr org:${organization} ${qualifiers} author:${member}`
-      trace(searchQuery)
-      const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
+  // without an author the search would return the pull requests of the whole organization
+  if (members.length === 0) return []
 
-      info(`${member}: ${plural(pulls.length, 'pull request')} found`)
+  // one search for the whole team: GitHub takes over a second for each one
+  // shortcut: a search returns at most 1000 results, split the members if a team ever gets past that
+  const authors = members.map(member => `author:${member}`).join(' ')
+  const searchQuery = `is:pr org:${organization} ${qualifiers} ${authors}`
+  trace(searchQuery)
+  const pulls = await searchPullRequests(searchQuery, `author { login ... on User { name } } ${selection}`)
 
-      return pulls
-    })
-  )
-
-  const pulls = results.flat()
-
+  for (const member of members) {
+    const { length } = pulls.filter(pull => pull.author?.login.toLowerCase() === member.toLowerCase())
+    info(`${member}: ${plural(length, 'pull request')} found`)
+  }
   info(`Total: ${plural(pulls.length, 'pull request')} found`)
 
   // the author of a deleted account is null
