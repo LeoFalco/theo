@@ -30,6 +30,14 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # by default they are on C:, and the workspace on D:, so bun copies every file instead of linking it
+      - name: Use the disk of the workspace for the cache and the temporary files
+        if: runner.os == 'Windows'
+        run: |
+          "BUN_INSTALL_CACHE_DIR=$env:RUNNER_TEMP\bun-cache" >> $env:GITHUB_ENV
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
