@@ -38,7 +38,7 @@ export async function fetchOpenedPulls({ members }) {
       quality:
         hasLabel(pull, 'publish') ||
         pull.reviews.nodes.some((/** @type {{ author: { login: string } | null }} */ review) =>
-          QUALITY_TEAM.includes(review.author?.login)
+          QUALITY_TEAM.includes(review.author?.login ?? '')
         ),
       age: ageInDays(pull.createdAt)
     }))

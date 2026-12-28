@@ -21,6 +21,6 @@ export function isProcessAlive(pid) {
     return true
   } catch (err) {
     // EPERM: the process exists, we just may not signal it
-    return err.code === 'EPERM'
+    return /** @type {NodeJS.ErrnoException} */ (err).code === 'EPERM'
   }
 }

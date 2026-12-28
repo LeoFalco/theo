@@ -1,6 +1,7 @@
 // @ts-check
 
 import chalk from 'chalk'
+// @ts-expect-error the package has no types
 import chalkTable from 'chalk-table'
 
 /**

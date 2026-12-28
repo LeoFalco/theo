@@ -14,10 +14,10 @@ coverage
 .nyc_output
 
 node_modules/
+dist/
 typings/
 *.tsbuildinfo
 .npm
-.eslintcache
 .node_repl_history
 .env
 .env.test

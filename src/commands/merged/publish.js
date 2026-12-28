@@ -15,7 +15,11 @@ const DEPLOYED = ['success', 'skipped', 'neutral']
 export async function watchPublish(pulls) {
   const owner = requireGithubOrg()
   const watched = [...Map.groupBy(pulls, pull => pull.repository).values()]
-    .map(([oldest]) => ({ ...oldest, isPublishing: true, run: undefined }))
+    .map(([oldest]) => ({
+      ...oldest,
+      isPublishing: true,
+      run: /** @type {Awaited<ReturnType<typeof latestWorkflowRun>>} */ (undefined)
+    }))
     .sort((a, b) => a.repository.localeCompare(b.repository))
 
   heading('Changed repositories')
@@ -42,14 +46,14 @@ export async function watchPublish(pulls) {
   while (true) {
     for (const pull of watched) {
       console.log(
-        [coloredStatus(pull.run?.status), coloredConclusion(pull.run?.conclusion)].join(' '),
+        [coloredStatus(pull.run?.status ?? undefined), coloredConclusion(pull.run?.conclusion)].join(' '),
         pull.url,
         pull.run?.html_url
       )
     }
 
     if (watched.every(pull => !pull.isPublishing)) {
-      const failed = watched.filter(({ run }) => run && !DEPLOYED.includes(run.conclusion)).length
+      const failed = watched.filter(({ run }) => run && !DEPLOYED.includes(String(run.conclusion))).length
       if (failed > 0) error(`${plural(failed, 'deploy')} failed`)
       else success('All deploys finished')
       break

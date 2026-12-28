@@ -28,6 +28,7 @@ const AZURE_FIELDS = [
   'repository'
 ]
 
+/** @type {Record<string, string>} */
 const AZURE_VOTE_LABELS = {
   10: green('approved'),
   5: green('approved with suggestions'),
@@ -36,6 +37,7 @@ const AZURE_VOTE_LABELS = {
   '-10': red('rejected')
 }
 
+/** @type {Record<string, string>} */
 const AZURE_STATUS_LABELS = {
   active: green('active'),
   completed: cyan('completed'),

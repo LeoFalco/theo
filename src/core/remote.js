@@ -78,6 +78,7 @@ export async function requireRemoteInfo() {
   return remoteInfo
 }
 
+/** @param {string} value */
 function decode(value) {
   try {
     return decodeURIComponent(value)

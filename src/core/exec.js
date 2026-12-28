@@ -79,7 +79,7 @@ async function spawn([file, ...args], { stdio, cwd }) {
       stderr: stdio
     })
   } catch (err) {
-    return { exitCode: NOT_FOUND, success: false, stdout: '', stderr: String(err.message) }
+    return { exitCode: NOT_FOUND, success: false, stdout: '', stderr: String(/** @type {Error} */ (err).message) }
   }
 
   const [stdout, stderr, exitCode] = await Promise.all([read(child.stdout), read(child.stderr), child.exited])

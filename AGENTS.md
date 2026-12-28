@@ -11,9 +11,11 @@ This file provides guidance to AI coding agents (Claude Code, Codex) when workin
 ```bash
 bun run test                # Run all tests (bun:test), with the timeout the git ones need on Windows
 bun test test/path/file.test.js  # Run a single test file
-bun run lint                # Lint with ESLint and check the formatting with Prettier
+bun run lint                # Lint with bun lint and check the formatting with bun fmt and Prettier
 bun run lint:fix            # Auto-fix lint issues and format
-bun run preflight           # Lint and tests in parallel, to run before opening a pull request
+bun run check               # Type check with bun check
+bun run compile             # Compile a standalone executable to dist/theo (experimental)
+bun run preflight           # Lint, type check and tests in parallel, to run before opening a pull request
 ```
 
 The CLI itself is run via `theo <command>` after installation, or directly with `bun src/index.js <command>` during development. The `theo` alias (`scripts/alias.*`) passes `--env-file=~/.theo/.env`: config comes only from theo's own `.env`, and Bun's default of loading the `.env` of the current directory (the user's project) is turned off. Prefer Bun APIs (`import.meta.dir`, `Bun.file`, `Bun.spawn`) over their Node equivalents. Before using a Bun API you are not sure about, check its page in the official docs, indexed at https://bun.com/llms.txt.
@@ -62,7 +64,7 @@ Tests check behavior through the exported functions. `test/helpers/repo.js` crea
 
 ## Code Style
 
-Prettier formats the JavaScript files (`.prettierrc.json`: no semicolons, 2-space indentation, single quotes, 120 columns) and ESLint checks the code, with no formatting rules. The husky `pre-commit` hook runs ESLint with `--fix` and then Prettier on the staged files (`lint-staged` in `package.json`); it does not see the files that import them, so CI still lints everything.
+The tools are the ones built into Bun and need Bun 1.5, although theo itself still runs on 1.4. `bun fmt` formats the JavaScript files (`.prettierrc.json`: no semicolons, 2-space indentation, single quotes, 120 columns), Prettier formats the JSON, Markdown and YAML ones, `bun lint` checks the code (`[lint.rules]` in `bunfig.toml`, on top of its default rules) and `bun check` checks the types of the files with `// @ts-check`. The husky `pre-commit` hook runs them on the staged files through `lint-staged` (`package.json`); it does not see the files that import them, so CI still checks everything. CI also compiles the executable and runs it: `install.sh` does not use it, and it does not read `~/.theo/.env` by itself.
 
 ## Cross-Platform
 
