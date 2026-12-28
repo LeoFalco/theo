@@ -44,8 +44,10 @@ export async function action(options) {
 
   const { name: team, members } = await promptTeam(options.team, remoteInfo)
 
-  const pulls = await provider.fetchOpenedPulls({ remoteInfo: /** @type {any} */ (remoteInfo), members })
-  const currentUser = await provider.currentUser()
+  const [pulls, currentUser] = await Promise.all([
+    provider.fetchOpenedPulls({ remoteInfo: /** @type {any} */ (remoteInfo), members }),
+    provider.currentUser()
+  ])
 
   info(`${plural(pulls.length, 'open pull request')} of team ${team}`)
 

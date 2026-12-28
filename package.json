@@ -9,7 +9,7 @@
   },
   "scripts": {
     "prepare": "bun --bun husky || true",
-    "test": "bun test --timeout 30000",
+    "test": "bun test --timeout 30000 --parallel=4",
     "lint": "bun --bun eslint . --max-warnings 0 && bun --bun prettier --check \"**/*.js\"",
     "lint:fix": "bun --bun eslint . --fix --max-warnings 0 && bun --bun prettier --write \"**/*.js\"",
     "preflight": "bun run --parallel lint test",

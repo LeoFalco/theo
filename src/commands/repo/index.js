@@ -51,11 +51,10 @@ export async function clean(options) {
   await assertCleanWorkingTree()
 
   const initialBranch = await currentBranch()
-  await $(['git', 'fetch', '--all', '--prune'])
 
   // A branch default do remote é a de produção: serve de referência, mas nunca é
   // rebaseada nem deletada. Quando existe `develop`, é ela que agrega o time.
-  const defaultBranch = await resolveDefaultBranch()
+  const [defaultBranch] = await Promise.all([resolveDefaultBranch(), $(['git', 'fetch', '--all', '--prune'])])
   const baseBranch =
     options.baseBranch || ((await resolveRef('refs/remotes/origin/develop')) ? 'develop' : defaultBranch)
   /** @type {IsProtected} */

@@ -129,3 +129,34 @@ test('on GitHub the search goes one UTC day further, where the last evening of S
   await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
   assert.equal(process.exitCode, 1, 'a deploy failed')
 })
+
+test('the deploys of all repositories are queried at the same time', async () => {
+  const pulls = ['a', 'b', 'c'].map(name => ({
+    url: `pull-${name}`,
+    title: 't',
+    mergedAt: '2026-03-31T12:00:00Z',
+    baseRefName: 'main',
+    repository: { name },
+    author: null
+  }))
+  await fakeSearch(pulls)
+  let pending = 0
+  let peak = 0
+  spyOn(globalThis, 'fetch').mockImplementation(
+    /** @type {any} */ (
+      async () => {
+        peak = Math.max(peak, ++pending)
+        await Bun.sleep(50)
+        pending--
+        return Response.json({ workflow_runs: [{ status: 'completed', conclusion: 'success', html_url: 'run' }] })
+      }
+    )
+  )
+  fakeSpawn(command => (command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 }))
+  spyOn(console, 'warn').mockImplementation(() => {})
+
+  await merged({ team: 'FSM Projetos', from: '2026-03-31', to: '2026-03-31' })
+
+  assert.equal(peak, 3)
+  assert.deepEqual(output.join('\n').match(/pull-[abc] run/g), ['pull-a run', 'pull-b run', 'pull-c run'])
+})
