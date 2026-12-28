@@ -82,11 +82,22 @@ else
 fi
 
 cd ~/.theo
-if ! command -v bun >/dev/null 2>&1 && [ ! -x ~/.bun/bin/bun ]; then
+OFFICIAL_BUN=${BUN_INSTALL:-$HOME/.bun}/bin/bun
+BUN=$(command -v bun || echo "$OFFICIAL_BUN")
+if [ ! -x "$BUN" ]; then
   echo "▷ Installing bun..."
   curl -fsSL https://bun.sh/install | bash >> /dev/null
+elif [ "$BUN" = "$OFFICIAL_BUN" ]; then
+  echo "▷ Updating bun..."
+  # this script may be the stdin (curl | sh), bun must not read it
+  if "$BUN" upgrade < /dev/null > /dev/null 2>&1; then
+    echo "▷ Updated bun to $("$BUN" --version)."
+  else
+    echo "▷ Could not update bun, keeping $("$BUN" --version). Try again with 'bun upgrade'."
+  fi
+else
+  echo "▷ bun was not installed by its own installer, update it with your package manager."
 fi
-BUN=$(command -v bun || echo ~/.bun/bin/bun)
 
 echo "▷ Installing dependencies..."
 if ! "$BUN" install --frozen-lockfile >> /dev/null; then
