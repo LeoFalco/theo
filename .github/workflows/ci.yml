@@ -36,5 +36,13 @@ jobs:
         if: runner.os == 'Linux'
         run: bun run lint
 
+      - name: Type check
+        if: runner.os == 'Linux'
+        run: bun run check
+
+      - name: Compile
+        if: runner.os == 'Linux'
+        run: bun run compile && ./dist/theo --help
+
       - name: Test
         run: bun run test

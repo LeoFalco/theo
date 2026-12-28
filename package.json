@@ -10,9 +10,11 @@
   "scripts": {
     "prepare": "bun --bun husky || true",
     "test": "bun test --timeout 30000 --parallel=4",
-    "lint": "bun --bun eslint . --max-warnings 0 && bun --bun prettier --check \"**/*.js\"",
-    "lint:fix": "bun --bun eslint . --fix --max-warnings 0 && bun --bun prettier --write \"**/*.js\"",
-    "preflight": "bun run --parallel lint test",
+    "lint": "bun lint --no-script --max-warnings 0 && bun fmt --no-script --check \"**/*.{js,ts}\" && bun --bun prettier --check \"**/*.{json,md,yml,yaml}\"",
+    "lint:fix": "bun lint --no-script --fix --max-warnings 0 && bun fmt --no-script \"**/*.{js,ts}\" && bun --bun prettier --write \"**/*.{json,md,yml,yaml}\"",
+    "check": "bun check --no-script",
+    "compile": "bun compile --no-script --outfile=dist/theo",
+    "preflight": "bun run --parallel lint check test",
     "updates:check": "bun outdated",
     "updates:install": "bun update --latest",
     "dependencies:check": "bunx --bun depcheck",
@@ -20,10 +22,12 @@
     "audit": "bun audit"
   },
   "lint-staged": {
-    "*.js": [
-      "bun --bun eslint --fix --max-warnings 0",
-      "bun --bun prettier --write"
-    ]
+    "*.{js,ts}": [
+      "bun lint --no-script --fix --max-warnings 0",
+      "bun fmt --no-script",
+      "bun check --no-script"
+    ],
+    "*.{json,md,yml,yaml}": "bun --bun prettier --write"
   },
   "repository": {
     "type": "git",
@@ -42,11 +46,7 @@
   },
   "homepage": "https://github.com/LeoFalco/theo#readme",
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@types/bun": "1.5.0",
-    "eslint": "10.17.0",
-    "eslint-plugin-import-x": "4.20.4",
-    "globals": "17.15.1",
     "husky": "9.1.7",
     "lint-staged": "17.7.1",
     "prettier": "3.10.3"
@@ -64,8 +64,5 @@
     "open": "11.0.4",
     "ora": "10.0.0"
   },
-  "packageManager": "bun@1.5.0",
-  "trustedDependencies": [
-    "unrs-resolver"
-  ]
+  "packageManager": "bun@1.5.0"
 }
