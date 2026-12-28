@@ -50,9 +50,10 @@ Code that only one command uses lives in that command's folder (`opened` and `me
 
 ### Azure CLI quirks
 
-Two behaviours found on Windows, both already handled for every `az` call:
+Behaviours already handled in `src/core/azure.js`, the encoding ones found on Windows:
 
 - `az` writes **windows-1252**, not UTF-8, so `src/core/exec.js` decodes every output as strict UTF-8 first, with windows-1252 as fallback. Reading it as UTF-8 corrupts every accented character.
+- `az repos pr list` and `show` always return `labels` empty, and the listing has no date filter: `searchPullRequests` goes through `az devops invoke` for the commands that need either.
 - `az repos pr list` **drops every non-ASCII character** unless the command also passes `--query`. `listPullRequests` and `showPullRequest` always project the given `fields` with `--query`; it is not only about payload size.
 
 ## Tests
