@@ -13,5 +13,11 @@ export function getOctokit() {
 }
 
 async function createOctokit() {
+  try {
+    // connects while gh answers
+    fetch.preconnect('https://api.github.com')
+  } catch {
+    // Bun 1.4 refuses the default port of https
+  }
   return new Octokit({ auth: process.env.GH_TOKEN || (await $(['gh', 'auth', 'token'], { log: 'none' })) })
 }
