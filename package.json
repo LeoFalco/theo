@@ -64,7 +64,7 @@
     "open": "11.0.4",
     "ora": "10.0.0"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "trustedDependencies": [
     "unrs-resolver"
   ]
