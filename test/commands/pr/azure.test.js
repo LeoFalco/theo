@@ -117,4 +117,9 @@ test('list shows only the active labels', async () => {
   await listAction({ status: 'active', author: undefined, json: false })
   assert.match(output.join('\n'), /bug/)
   assert.doesNotMatch(output.join('\n'), /antiga/)
+
+  output = []
+  pullRequests = [{ ...pullRequest, labels: null }]
+  await listAction({ status: 'active', author: undefined, json: true })
+  assert.deepEqual(JSON.parse(output.join(''))[0].labels, [])
 })

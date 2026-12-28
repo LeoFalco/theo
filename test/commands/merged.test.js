@@ -32,7 +32,8 @@ const joao = { displayName: 'Joao', uniqueName: 'joao@contoso.com' }
  * @param {Array<{ uniqueName?: string, displayName?: string }>} [members]
  */
 function fakeAzure(pullRequests, members = []) {
-  fakeSpawn(command => {
+  return fakeSpawn(command => {
+    if (command.includes('show')) return '"repo-id"'
     if (command.includes('get-url')) return 'git@ssh.dev.azure.com:v3/contoso/Projetos/MyRepo'
     if (command.includes('list-member')) return JSON.stringify(members)
     if (command.includes('team')) return '[{"name":"Outro"},{"name":"Time"}]'
@@ -57,6 +58,15 @@ test('lists what was merged on the Sao Paulo days of the range, oldest first', a
   assert.deepEqual(listed(), [3, 2])
   assert.match(output.join('\n'), /2026-03-10 00:00/)
   assert.match(output.join('\n'), /2026-03-11 23:59/)
+})
+
+test('on Azure only what the repository closed since the first day is fetched', async () => {
+  const { calls } = fakeAzure([])
+  await merged({ team: 'time', from: '2026-03-10', to: '2026-03-11' })
+
+  const search = calls.find(command => command.includes('invoke')) ?? []
+  assert.ok(search.includes('searchCriteria.repositoryId=repo-id'))
+  assert.ok(search.includes('searchCriteria.minTime=2026-03-10T00:00:00Z'))
 })
 
 test('today and yesterday are days of Sao Paulo', async () => {

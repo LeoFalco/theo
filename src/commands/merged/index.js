@@ -44,7 +44,7 @@ export async function action(options) {
   info(`Looking for pull requests of team ${team} merged between ${from} and ${to}`)
 
   if (remoteInfo?.provider === 'azure') {
-    render(mergedBetween(await azure.fetchMergedPulls({ remoteInfo, members }), from, to))
+    render(mergedBetween(await azure.fetchMergedPulls({ remoteInfo, members, from }), from, to))
     return
   }
 

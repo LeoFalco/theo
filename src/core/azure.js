@@ -88,7 +88,7 @@ function project(fields) {
  * @param {number} [params.top]
  * @returns {Promise<AzurePullRequest[]>}
  */
-export async function listPullRequests(remoteInfo, { fields, status, sourceBranch, top }) {
+export function listPullRequests(remoteInfo, { fields, status, sourceBranch, top }) {
   const command = [
     'repos',
     'pr',
@@ -105,9 +105,59 @@ export async function listPullRequests(remoteInfo, { fields, status, sourceBranc
 
   if (top) return az([...command, '--top', String(top)])
 
+  return readPages(skip => az([...command, '--top', String(PAGE_SIZE), '--skip', String(skip)]))
+}
+
+/**
+ * Same as `listPullRequests`, through the REST api: it costs one more call, but fills the `labels`
+ * and filters by closing date, which `az repos pr list` does not.
+ *
+ * @param {RemoteInfo} remoteInfo
+ * @param {Object} params
+ * @param {string[]} params.fields
+ * @param {string} params.status - active, completed, abandoned or all
+ * @param {string} [params.closedSince] - 'yyyy-MM-dd', a UTC day
+ * @param {number} [params.top]
+ * @returns {Promise<AzurePullRequest[]>}
+ */
+export async function searchPullRequests(remoteInfo, { fields, status, closedSince, top }) {
+  const show = ['repos', 'show', ...inProject(remoteInfo), '--repository', remoteInfo.repository, '--query', 'id']
+  const command = [
+    'devops',
+    'invoke',
+    ...inOrganization(remoteInfo),
+    '--area',
+    'git',
+    '--resource',
+    'pullrequests',
+    '--api-version',
+    '7.1',
+    '--query',
+    `value[].${project(fields)}`,
+    '--route-parameters',
+    `project=${remoteInfo.project}`,
+    '--query-parameters',
+    `searchCriteria.status=${status}`,
+    // without it the search covers the whole project
+    `searchCriteria.repositoryId=${await az(show)}`,
+    ...(closedSince
+      ? [`searchCriteria.minTime=${closedSince}T00:00:00Z`, 'searchCriteria.queryTimeRangeType=closed']
+      : [])
+  ]
+
+  if (top) return az([...command, `$top=${top}`])
+
+  return readPages(skip => az([...command, `$top=${PAGE_SIZE}`, `$skip=${skip}`]))
+}
+
+/**
+ * @param {(skip: number) => Promise<AzurePullRequest[]>} fetchPage
+ * @returns {Promise<AzurePullRequest[]>}
+ */
+async function readPages(fetchPage) {
   const pullRequests = []
   for (let skip = 0; ; skip += PAGE_SIZE) {
-    const page = await az([...command, '--top', String(PAGE_SIZE), '--skip', String(skip)])
+    const page = await fetchPage(skip)
     pullRequests.push(...page)
     if (page.length < PAGE_SIZE) return pullRequests
   }
@@ -181,21 +231,6 @@ export function withPolicyEvaluations(remoteInfo, pullRequests, onProgress) {
     onProgress?.(++done)
 
     return { ...pullRequest, policyEvaluations }
-  })
-}
-
-/**
- * Older Azure api versions leave the labels out of the listing, then they cost one call per pull request.
- * @param {RemoteInfo} remoteInfo
- * @param {AzurePullRequest[]} pullRequests - listed with the `labels` field
- * @returns {Promise<AzurePullRequest[]>}
- */
-export async function withLabels(remoteInfo, pullRequests) {
-  if (Array.isArray(pullRequests[0]?.labels)) return pullRequests
-
-  return await mapWithConcurrency(pullRequests, DETAIL_CONCURRENCY, async pullRequest => {
-    const { labels } = await az(showCommand(remoteInfo, pullRequest.pullRequestId, ['labels']), { fallback: {} })
-    return { ...pullRequest, labels: labels || [] }
   })
 }
 

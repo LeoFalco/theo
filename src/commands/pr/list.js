@@ -4,14 +4,13 @@ import { UserError } from '../../core/errors.js'
 import chalk from 'chalk'
 import { warn } from '../../core/log.js'
 import {
-  listPullRequests,
   pullRequestUrl,
   pullRequestsUrl,
   resolveCiStatus,
   resolveMergeState,
+  searchPullRequests,
   shortRefName,
   summarizeVotes,
-  withLabels,
   withPolicyEvaluations
 } from '../../core/azure.js'
 import { ageInDays, pullLink } from '../../core/pulls.js'
@@ -79,7 +78,7 @@ export async function listAction(options) {
   const pullRequests = await withProgress(
     'Fetching pull requests...',
     () =>
-      listPullRequests(remoteInfo, {
+      searchPullRequests(remoteInfo, {
         fields: FIELDS,
         status: options.status,
         top: isActive ? undefined : CLOSED_LIMIT
@@ -91,6 +90,8 @@ export async function listAction(options) {
   const filtered = pullRequests
     .filter(pullRequest => matchesAuthor(pullRequest, options.author))
     .sort((left, right) => right.pullRequestId - left.pullRequestId)
+    // null when there is none
+    .map(pullRequest => ({ ...pullRequest, labels: pullRequest.labels ?? [] }))
 
   if (!filtered.length) {
     warn(`No ${options.status} pull request found in ${remoteInfo.project}/${remoteInfo.repository}`)
@@ -100,11 +101,10 @@ export async function listAction(options) {
 
   if (truncated) warn(`Showing only the ${CLOSED_LIMIT} most recent ${options.status} pull requests`)
 
-  const progressLabel = (/** @type {number} */ done) => `Fetching CI and labels... ${done}/${filtered.length}`
+  const progressLabel = (/** @type {number} */ done) => `Fetching CI... ${done}/${filtered.length}`
   const details = await withProgress(
     progressLabel(0),
-    async update =>
-      withLabels(remoteInfo, await withPolicyEvaluations(remoteInfo, filtered, done => update(progressLabel(done)))),
+    update => withPolicyEvaluations(remoteInfo, filtered, done => update(progressLabel(done))),
     progress
   )
 
