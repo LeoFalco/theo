@@ -1,7 +1,7 @@
 // @ts-check
 
 import { requireGithubOrg } from './env.js'
-import { $, run } from './exec.js'
+import { $ } from './exec.js'
 import { getOctokit } from './octokit.js'
 import { info, trace, warn } from './log.js'
 import { plural } from '../utils/plural.js'
@@ -194,8 +194,12 @@ export async function listTeamMembers({ slug }) {
  * @returns {Promise<Array<Record<string, any>>>}
  */
 async function queryList(path) {
-  const { success, stdout } = await run(['gh', 'api', '--paginate', path], { log: 'none' })
-  return success ? JSON.parse(stdout) : []
+  try {
+    const octokit = await getOctokit()
+    return await octokit.paginate(path, { per_page: 100 })
+  } catch {
+    return []
+  }
 }
 
 /**

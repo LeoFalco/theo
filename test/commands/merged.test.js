@@ -116,7 +116,14 @@ test('on GitHub the search goes one UTC day further, where the last evening of S
     head_commit: { committer: { email: 'fieldney@contoso.com' } }
   }
   spyOn(globalThis, 'fetch').mockImplementation(
-    /** @type {any} */ (() => Promise.resolve(Response.json({ total_count: 2, workflow_runs: [bump, run] })))
+    /** @type {any} */ (
+      (/** @type {string} */ url) =>
+        Promise.resolve(
+          url.includes('/orgs/')
+            ? Response.json({ message: 'Not Found' }, { status: 404 })
+            : Response.json({ total_count: 2, workflow_runs: [bump, run] })
+        )
+    )
   )
   // the forge knows no team: the local list is used
   fakeSpawn(command => (command.includes('get-url') ? 'git@github.com:contoso/r.git' : { exitCode: 1 }))
@@ -154,7 +161,8 @@ test('the deploys of all repositories are queried at the same time', async () =>
   let peak = 0
   spyOn(globalThis, 'fetch').mockImplementation(
     /** @type {any} */ (
-      async () => {
+      async (/** @type {string} */ url) => {
+        if (url.includes('/orgs/')) return Response.json({ message: 'Not Found' }, { status: 404 })
         peak = Math.max(peak, ++pending)
         await Bun.sleep(50)
         pending--

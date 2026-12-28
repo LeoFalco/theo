@@ -34,12 +34,18 @@ async function list(pulls) {
     output.push(stripVTControlCharacters(args.join(' ')))
   })
   spyOn(globalThis, 'fetch').mockImplementation(
-    /** @type {any} */ (() => Promise.resolve(Response.json({ login: 'leo' })))
+    /** @type {any} */ (
+      (/** @type {string} */ url) => {
+        const { pathname } = new URL(url)
+        if (pathname.endsWith('/members')) return Promise.resolve(Response.json([{ login: 'leo' }]))
+        if (pathname.endsWith('/teams')) return Promise.resolve(Response.json([{ name: 'Time', slug: 'time' }]))
+        return Promise.resolve(Response.json({ login: 'leo' }))
+      }
+    )
   )
   await fakeSearch(pulls)
   fakeSpawn(command => {
     if (command.includes('get-url')) return 'git@github.com:contoso/r.git'
-    return command.at(-1)?.endsWith('/members') ? '[{"login":"leo"}]' : '[{"name":"Time","slug":"time"}]'
   })
 
   await opened({ team: 'time' })
