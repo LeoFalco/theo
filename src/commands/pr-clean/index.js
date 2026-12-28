@@ -24,9 +24,10 @@ export function install({ program }) {
 }
 
 export async function action() {
-  await $(['git', 'fetch', '--all', '--prune'], { stdio: 'inherit' })
-
-  const defaultBranch = await resolveDefaultBranch()
+  const [defaultBranch] = await Promise.all([
+    resolveDefaultBranch(),
+    $(['git', 'fetch', '--all', '--prune'], { stdio: 'inherit' })
+  ])
   const remoteBranches = [...(await listRemoteBranches())].filter(
     ([branch]) => !isSharedBranch(branch, defaultBranch) && !branch.startsWith('dependabot/')
   )

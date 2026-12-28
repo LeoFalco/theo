@@ -26,15 +26,21 @@ export async function watchPublish(pulls) {
   console.log('')
   info('Waiting for the deploys to finish...')
 
+  const refresh = () =>
+    Promise.all(
+      watched
+        .filter(pull => pull.isPublishing)
+        .map(async pull => {
+          pull.run = await latestWorkflowRun({ owner, repo: pull.repository, branch: pull.baseRefName })
+          pull.isPublishing = pull.run !== undefined && pull.run.status !== 'completed'
+        })
+    )
+
   const deadline = Date.now() + 5 * 60 * 1000
 
+  await refresh()
   while (true) {
     for (const pull of watched) {
-      if (pull.isPublishing) {
-        pull.run = await latestWorkflowRun({ owner, repo: pull.repository, branch: pull.baseRefName })
-        pull.isPublishing = pull.run !== undefined && pull.run.status !== 'completed'
-      }
-
       console.log(
         [coloredStatus(pull.run?.status), coloredConclusion(pull.run?.conclusion)].join(' '),
         pull.url,
@@ -52,7 +58,9 @@ export async function watchPublish(pulls) {
       warn('Gave up waiting for the deploys after 5 minutes')
       break
     }
-    await Bun.sleep(1000)
+    // every round costs one request per repository, out of the 5000 per hour of the user
+    await Bun.sleep(3000)
+    await refresh()
 
     // moveCursor and clearScreenDown only exist when stdout is a terminal
     process.stdout.moveCursor?.(0, -watched.length)
