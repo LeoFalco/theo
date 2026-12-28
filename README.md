@@ -27,7 +27,7 @@ Reinicie o terminal ao final da instalação.
 
 ## Atualização
 
-Rode `theo-update` em qualquer plataforma.
+Rode `theo-update` em qualquer plataforma. Ele atualiza também o Bun, se foi instalado pelo instalador oficial.
 
 ## Runtime
 

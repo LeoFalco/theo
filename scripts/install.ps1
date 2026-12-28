@@ -78,10 +78,18 @@ if (-not (Test-Path $installDir)) {
   if ($LASTEXITCODE -ne 0) { throw "Could not fast-forward $installDir to origin/main, not updating." }
 }
 
-if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+$bun = (Get-Command bun -ErrorAction SilentlyContinue).Source
+$bunRoot = if ($env:BUN_INSTALL) { $env:BUN_INSTALL } else { Join-Path $HOME '.bun' }
+if (-not $bun) {
   Write-Step 'Installing bun...'
   Invoke-RestMethod https://bun.sh/install.ps1 | Invoke-Expression
   $env:Path = "$(Join-Path $HOME '.bun\bin');$env:Path"
+} elseif ($bun -eq (Join-Path $bunRoot 'bin\bun.exe')) {
+  Write-Step 'Updating bun...'
+  bun upgrade
+  if ($LASTEXITCODE -ne 0) { Write-Step "Could not update bun, keeping $(bun --version). Try again with 'bun upgrade'." }
+} else {
+  Write-Step 'bun was not installed by its own installer, update it with your package manager.'
 }
 
 Write-Step 'Installing dependencies...'
