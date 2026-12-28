@@ -21,11 +21,21 @@ const QUIET = { log: 'none' }
  */
 export async function mergeStateAgainst(base) {
   // a própria linha da base, sem o que entrou por merge
-  const firstParents = new Set((await $(['git', 'rev-list', '--first-parent', base], QUIET)).split('\n'))
+  const firstParents = await linesOf(['git', 'rev-list', '--first-parent', base])
+  // commits, não nomes: uma branch que andou depois desta lista cai na comparação completa
+  const contained = await linesOf([
+    'git',
+    'for-each-ref',
+    '--merged',
+    base,
+    '--format=%(objectname)',
+    'refs/heads',
+    'refs/remotes'
+  ])
 
   return async ref => {
     try {
-      return await compare(ref, base, firstParents)
+      return await compare(ref, base, { firstParents, contained })
     } catch {
       return { state: 'unknown' }
     }
@@ -33,16 +43,23 @@ export async function mergeStateAgainst(base) {
 }
 
 /**
+ * @param {string[]} command
+ * @returns {Promise<Set<string>>}
+ */
+async function linesOf(command) {
+  return new Set((await $(command, QUIET)).split('\n'))
+}
+
+/**
  * @param {string} ref
  * @param {string} base
- * @param {Set<string>} firstParents - of the base
+ * @param {{ firstParents: Set<string>, contained: Set<string> }} line - of the base
  * @returns {Promise<MergeState>}
  */
-async function compare(ref, base, firstParents) {
-  if (Number(await $(['git', 'rev-list', '--count', `${base}..${ref}`], QUIET)) === 0) {
-    const tip = await $(['git', 'rev-parse', `${ref}^{commit}`], QUIET)
-    return { state: firstParents.has(tip) ? 'no-own-commits' : 'merged' }
-  }
+async function compare(ref, base, { firstParents, contained }) {
+  const tip = await $(['git', 'rev-parse', `${ref}^{commit}`], QUIET)
+  if (firstParents.has(tip)) return { state: 'no-own-commits' }
+  if (contained.has(tip)) return { state: 'merged' }
 
   const { length: commits } = await commitsNotIn(base, ref)
   if (commits === 0 || (commits > 1 && (await isSquashed(ref, base)))) return { state: 'merged' }

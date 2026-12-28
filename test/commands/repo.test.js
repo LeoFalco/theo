@@ -54,6 +54,16 @@ test('a branch without commits of its own is never merged', async () => {
   assert.deepEqual(await mergeState('feat'), { state: 'merged' })
 })
 
+test('a merged branch that gets a commit after the base was read is not merged', async () => {
+  repo.git('merge', '--no-ff', '-m', 'merge feat', 'feat')
+  const mergeStateOf = await mergeStateAgainst('main')
+  assert.deepEqual(await mergeStateOf('feat'), { state: 'merged' })
+
+  repo.git('checkout', 'feat')
+  repo.commit('late.txt')
+  assert.deepEqual(await mergeStateOf('feat'), { state: 'unmerged', commits: 1 })
+})
+
 test('a git failure is unknown, never merged', async () => {
   assert.deepEqual(await mergeState('missing'), { state: 'unknown' })
 
