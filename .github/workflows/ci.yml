@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS waits up to 10 minutes for a runner, so pull requests go without it
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -28,6 +29,14 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+
+      # by default they are on C:, and the workspace on D:, so bun copies every file instead of linking it
+      - name: Use the disk of the workspace for the cache and the temporary files
+        if: runner.os == 'Windows'
+        run: |
+          "BUN_INSTALL_CACHE_DIR=$env:RUNNER_TEMP\bun-cache" >> $env:GITHUB_ENV
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
