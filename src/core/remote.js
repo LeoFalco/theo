@@ -78,6 +78,13 @@ export async function requireRemoteInfo() {
   return remoteInfo
 }
 
+/** @returns {Promise<RemoteInfo>} */
+export async function requireGithubRemote() {
+  const remoteInfo = await getRemoteInfo()
+  if (remoteInfo?.provider !== 'github') throw new UserError('Could not go on, origin is not a GitHub repository')
+  return remoteInfo
+}
+
 /** @param {string} value */
 function decode(value) {
   try {

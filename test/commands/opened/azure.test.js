@@ -124,11 +124,9 @@ test('reads every page and queries the policies only of the pull requests of the
 
 test('the listing passes --query, without it az drops every non-ascii character', async () => {
   const { calls } = await list([pullRequest])
-  assert.ok(
-    calls
-      .filter(command => command.join(' ').startsWith('az repos pr list'))
-      .every(command => command.includes('--query'))
-  )
+  const listings = calls.filter(command => command.join(' ').startsWith('az repos pr list'))
+  assert.ok(listings.length > 0)
+  assert.ok(listings.every(command => command.includes('--query')))
 })
 
 test('a missing az is reported with how to install it', async () => {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { stripVTControlCharacters } from 'node:util'
 import { afterEach, mock, spyOn, test } from 'bun:test'
-import { error, info, success, trace } from '../../src/core/log.js'
+import { error, info, success, trace, warn } from '../../src/core/log.js'
 
 afterEach(() => {
   mock.restore()
@@ -21,12 +21,14 @@ test('the next lines of a message start under the first one, and a trailing newl
 
 test('messages stay out of stdout', () => {
   const stdout = spyOn(console, 'log').mockImplementation(() => {})
-  const stderr = spyOn(console, 'error').mockImplementation(() => {})
+  const stderr = [spyOn(console, 'error'), spyOn(console, 'warn')].map(spy => spy.mockImplementation(() => {}))
 
   info('Pushing')
   success('Pushed')
+  warn('Skipped')
+  error('Could not push')
   trace('git push')
 
-  assert.equal(stderr.mock.calls.length, 3)
+  assert.equal(stderr[0].mock.calls.length + stderr[1].mock.calls.length, 5)
   assert.equal(stdout.mock.calls.length, 0)
 })

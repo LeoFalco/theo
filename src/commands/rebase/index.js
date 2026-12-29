@@ -3,6 +3,7 @@ import { $, run } from '../../core/exec.js'
 import {
   assertCleanWorkingTree,
   currentBranch,
+  deleteLocalBranch,
   forcePush,
   isSharedBranch,
   ownAuthorFilter,
@@ -48,8 +49,7 @@ export async function action(options) {
     if (isSharedBranch(branch, defaultBranch)) return
     info(`${branch} is already merged, deleting it`)
     await $(['git', 'checkout', baseBranch])
-    await $(['git', 'branch', '-D', branch])
-    success(`Deleted local branch ${branch}`)
+    await deleteLocalBranch(branch)
     return
   }
 

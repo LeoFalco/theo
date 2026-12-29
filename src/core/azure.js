@@ -172,16 +172,7 @@ async function readPages(fetchPage) {
  * @returns {Promise<AzurePullRequest>}
  */
 export function showPullRequest(remoteInfo, pullRequestId, fields) {
-  return az(showCommand(remoteInfo, pullRequestId, fields))
-}
-
-/**
- * @param {RemoteInfo} remoteInfo
- * @param {number} pullRequestId
- * @param {string[]} fields
- */
-function showCommand(remoteInfo, pullRequestId, fields) {
-  return [
+  return az([
     'repos',
     'pr',
     'show',
@@ -190,7 +181,7 @@ function showCommand(remoteInfo, pullRequestId, fields) {
     ...inOrganization(remoteInfo),
     '--query',
     project(fields)
-  ]
+  ])
 }
 
 /**

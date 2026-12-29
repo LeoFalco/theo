@@ -2,7 +2,7 @@
 
 import { UserError } from './errors.js'
 import { $, run } from './exec.js'
-import { warn } from './log.js'
+import { success, warn } from './log.js'
 
 /** @typedef {import('./worktrees.js').WorkTree} WorkTree */
 
@@ -233,8 +233,25 @@ export async function listRemoteBranches(field = 'objectname') {
  * @param {string[]} branches
  * @returns {Promise<Map<string, string>>} motivo de cada branch rejeitada
  */
-export function deleteRemoteBranches(branches) {
-  return pushBranches(['--delete'], branches)
+export async function deleteRemoteBranches(branches) {
+  const rejected = await pushBranches(['--delete'], branches)
+  for (const branch of branches) {
+    if (rejected.has(branch)) warn(`Could not delete remote branch ${branch}: ${rejected.get(branch)}`)
+    else success(`Deleted remote branch ${branch}`)
+  }
+  if (rejected.size > 0) process.exitCode = 1
+  return rejected
+}
+
+/** @param {string} branch */
+export async function deleteLocalBranch(branch) {
+  const deleted = await run(['git', 'branch', '-D', branch])
+  if (deleted.success) {
+    success(`Deleted local branch ${branch}`)
+  } else {
+    warn(`Could not delete local branch ${branch}: ${deleted.stderr}`)
+    process.exitCode = 1
+  }
 }
 
 /**

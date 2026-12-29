@@ -1,12 +1,12 @@
 import chalk from 'chalk'
-import ora from 'ora'
 import { CHECKS_SELECTION, searchPullRequests, summarizeChecks } from '../../core/github.js'
 import { getOctokit } from '../../core/octokit.js'
-import { getRemoteInfo } from '../../core/remote.js'
-import { error, heading, info, success, warn } from '../../core/log.js'
+import { requireGithubRemote } from '../../core/remote.js'
+import { heading, info, warn } from '../../core/log.js'
 import { plural } from '../../utils/plural.js'
 import { withProgress } from '../../utils/progress.js'
 import { promptCheckbox } from '../../utils/prompt.js'
+import { forEachPull } from './batch.js'
 import { assessRisk } from './risk.js'
 
 const { green, yellow, red, gray } = chalk
@@ -91,12 +91,7 @@ function assessPulls(pulls) {
 }
 
 export async function mergeAction(options) {
-  const current = await getRemoteInfo()
-  if (current?.provider !== 'github') {
-    warn('origin is not a GitHub repository')
-    return
-  }
-
+  const current = await requireGithubRemote()
   const { owner } = current
   const candidates = assessPulls(await fetchPulls(current, options))
 
@@ -130,21 +125,14 @@ export async function mergeAction(options) {
     return
   }
 
-  let failed = 0
-
-  for (const entry of selected) {
-    const spinner = ora({ text: `${entry.repo}#${entry.pr} — approving and merging` }).start()
-    try {
+  await forEachPull(
+    selected,
+    { label: entry => `${entry.repo}#${entry.pr}`, outcome: 'Merged' },
+    async (entry, step) => {
+      step('approving and merging')
       await approvePr(owner, entry.repo, entry.pr, entry.headRefOid)
       await mergePr(owner, entry.repo, entry.pr, entry.headRefOid)
-      spinner.succeed(`${entry.repo}#${entry.pr} — approved and merged`)
-    } catch (err) {
-      spinner.fail(`${entry.repo}#${entry.pr} — ${err.message}`)
-      failed++
+      return 'approved and merged'
     }
-  }
-
-  const merged = `Merged ${selected.length - failed} of ${plural(selected.length, 'PR')}`
-  if (failed > 0) error(`${merged}, see the failures above`)
-  else success(merged)
+  )
 }

@@ -7,6 +7,7 @@ import {
   applyOrAbort,
   assertCleanWorkingTree,
   currentBranch,
+  deleteLocalBranch,
   deleteRemoteBranches,
   fastForward,
   forcePushBranches,
@@ -95,7 +96,8 @@ export async function clean(options) {
 
   const freed = await removeWorkTrees({ workTrees: plan.worktrees, isProtected, mergeStateOf })
   const toDelete = [...plan.delete, ...freed]
-  await deleteLocalBranches(toDelete)
+  if (toDelete.length === 0) info('No local branch to delete')
+  for (const branch of toDelete) await deleteLocalBranch(branch)
 
   if (!toDelete.includes(initialBranch)) await run(['git', 'checkout', initialBranch])
 
@@ -200,21 +202,6 @@ async function removeWorkTrees({ workTrees, isProtected, mergeStateOf }) {
   return merged
 }
 
-/** @param {string[]} branches */
-async function deleteLocalBranches(branches) {
-  if (branches.length === 0) info('No local branch to delete')
-
-  for (const branch of branches) {
-    const deleted = await run(['git', 'branch', '-D', branch])
-    if (deleted.success) {
-      success(`Deleted local branch ${branch}`)
-    } else {
-      warn(`Could not delete local branch ${branch}: ${deleted.stderr}`)
-      process.exitCode = 1
-    }
-  }
-}
-
 /** @param {{ baseBranch: string, isProtected: IsProtected, isMine: (author: string) => boolean }} params */
 async function deleteMergedRemoteBranches({ baseBranch, isProtected, isMine }) {
   const mergeStateOf = await mergeStateAgainst(`origin/${baseBranch}`)
@@ -246,13 +233,7 @@ async function deleteMergedRemoteBranches({ baseBranch, isProtected, isMine }) {
   if (selected.length === 0) return
 
   const rejected = await deleteRemoteBranches(selected)
-  for (const branch of selected) {
-    if (rejected.has(branch)) warn(`Could not delete remote branch ${branch}: ${rejected.get(branch)}`)
-    else success(`Deleted remote branch ${branch}`)
-  }
-
   if (rejected.size > 0) {
-    process.exitCode = 1
     info(
       "On Azure DevOps deleting a branch takes the 'Force Push' permission, given only to who created it: ask the author of the pull request"
     )
