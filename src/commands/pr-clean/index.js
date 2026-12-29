@@ -1,7 +1,8 @@
 // @ts-check
 
-import { $, run } from '../../core/exec.js'
+import { $ } from '../../core/exec.js'
 import {
+  deleteLocalBranch,
   deleteRemoteBranches,
   isSharedBranch,
   listRemoteBranches,
@@ -9,7 +10,7 @@ import {
   resolveRef
 } from '../../core/git.js'
 import { listPullRequests } from '../../core/github.js'
-import { info, success, warn } from '../../core/log.js'
+import { info, warn } from '../../core/log.js'
 import { latestByBranch } from '../../core/pulls.js'
 import { plural } from '../../utils/plural.js'
 import { withProgress } from '../../utils/progress.js'
@@ -58,7 +59,7 @@ export async function action() {
     info(`Found merged PR for branch ${branch}: ${url}`)
   }
 
-  for (const { branch, sha } of mergedBranches) await deleteLocalBranch(branch, sha)
+  for (const { branch, sha } of mergedBranches) await deleteLocalCopy(branch, sha)
 
   const selected = await promptCheckbox(
     'Select remote branches to delete',
@@ -70,19 +71,14 @@ export async function action() {
     return
   }
 
-  const rejected = await deleteRemoteBranches(selected)
-  for (const branch of selected) {
-    if (rejected.has(branch)) warn(`Could not delete remote branch ${branch}: ${rejected.get(branch)}`)
-    else success(`Deleted remote branch ${branch}`)
-  }
-  if (rejected.size > 0) process.exitCode = 1
+  await deleteRemoteBranches(selected)
 }
 
 /**
  * @param {string} branch
  * @param {string} remoteSha
  */
-async function deleteLocalBranch(branch, remoteSha) {
+async function deleteLocalCopy(branch, remoteSha) {
   const localSha = await resolveRef(`refs/heads/${branch}`)
   if (!localSha) return
 
@@ -92,11 +88,5 @@ async function deleteLocalBranch(branch, remoteSha) {
     return
   }
 
-  const deleted = await run(['git', 'branch', '-D', branch])
-  if (deleted.success) {
-    success(`Deleted local branch ${branch}`)
-  } else {
-    warn(`Could not delete local branch ${branch}: ${deleted.stderr}`)
-    process.exitCode = 1
-  }
+  await deleteLocalBranch(branch)
 }

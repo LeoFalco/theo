@@ -2,20 +2,14 @@ import { $ } from '../../core/exec.js'
 import open from 'open'
 import { headCommit } from '../../core/git.js'
 import { info, warn } from '../../core/log.js'
-import { getRemoteInfo } from '../../core/remote.js'
+import { requireGithubRemote } from '../../core/remote.js'
 
 export function install({ program }) {
   program.command('view').description('view deployment').option('-w --web', 'open in browser').action(action)
 }
 
 async function action(options) {
-  const remoteInfo = await getRemoteInfo()
-  if (remoteInfo?.provider !== 'github') {
-    warn('origin is not a GitHub repository')
-    return
-  }
-
-  const url = await fetchDeploymentUrl(remoteInfo, await headCommit())
+  const url = await fetchDeploymentUrl(await requireGithubRemote(), await headCommit())
 
   if (!url) {
     warn('No deployment found')

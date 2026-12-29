@@ -1,7 +1,6 @@
-import ora from 'ora'
 import { $ } from '../../core/exec.js'
-import { error, info, success } from '../../core/log.js'
-import { plural } from '../../utils/plural.js'
+import { info } from '../../core/log.js'
+import { forEachPull } from './batch.js'
 
 const BOTS = ['dependabot', 'renovate']
 
@@ -20,26 +19,19 @@ export async function rebaseAction(options) {
     return
   }
 
-  let failed = 0
-  for (const { number, login, bot } of pulls) {
-    const label = `PR #${number} by ${login}`
-    const spinner = ora({ text: `${label} — commenting @${bot} rebase` }).start()
-    try {
+  await forEachPull(
+    pulls,
+    { label: ({ number, login }) => `PR #${number} by ${login}`, outcome: 'Processed' },
+    async ({ number, bot }, step) => {
+      step(`commenting @${bot} rebase`)
       await $(['gh', 'pr', 'comment', String(number), '--body', `@${bot} rebase`], { log: 'none' })
 
       if (options.merge) {
-        spinner.text = `${label} — enabling auto-merge`
+        step('enabling auto-merge')
         await $(['gh', 'pr', 'merge', String(number), '--auto', '--squash'], { log: 'none' })
       }
 
-      spinner.succeed(`${label} — done`)
-    } catch (err) {
-      spinner.fail(`${label} — ${err.message}`)
-      failed++
+      return 'done'
     }
-  }
-
-  const processed = `Processed ${pulls.length - failed} of ${plural(pulls.length, 'PR')}`
-  if (failed > 0) error(`${processed}, see the failures above`)
-  else success(processed)
+  )
 }

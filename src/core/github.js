@@ -1,6 +1,7 @@
 // @ts-check
 
 import { requireGithubOrg } from './env.js'
+import { UserError } from './errors.js'
 import { $ } from './exec.js'
 import { getOctokit } from './octokit.js'
 import { info, trace, warn } from './log.js'
@@ -219,5 +220,5 @@ export async function findPushRun(commitSha) {
     )
     if (pushRun) return pushRun
   }
-  throw new Error('Failed to get url after 3 retries')
+  throw new UserError(`Could not find the run of the push of ${commitSha}`)
 }

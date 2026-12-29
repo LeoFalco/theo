@@ -54,6 +54,7 @@ test('falls back from the normal to the auto merge, never to the admin one', asy
     ['--auto', '--delete-branch', '--squash']
   ])
   assert.deepEqual(branches(), ['feat', 'main'], 'the merge did not happen yet')
+  assert.equal(process.exitCode || 0, 0)
 })
 
 test('--admin merges first with admin, then cancels the runs and deletes the local branch', async () => {
@@ -83,10 +84,4 @@ test('exits with 1 when no merge works', async () => {
   fakeForge(() => false)
   await merge(options)
   assert.equal(process.exitCode, 1)
-})
-
-test('exits with 0 when auto-merge takes over', async () => {
-  fakeForge(command => command.includes('--auto'))
-  await merge(options)
-  assert.equal(process.exitCode || 0, 0)
 })

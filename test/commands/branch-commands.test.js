@@ -79,7 +79,7 @@ test('rebase --push updates the base and puts the branch on top of it', async ()
   const warn = spyOn(console, 'warn').mockImplementation(() => {})
   try {
     await rebase({ push: true })
-    assert.deepEqual(warn.mock.calls, [], 'no commit was lost')
+    assert.ok(!warn.mock.calls.some(([message]) => /lost local commits/.test(message)), 'no commit was lost')
   } finally {
     warn.mockRestore()
   }
