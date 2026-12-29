@@ -14,8 +14,8 @@ repository's standards.
 
 Follow these steps to create a Pull Request:
 
-1. **Branch Management**: **CRITICAL:** Ensure you are NOT working on the
-    default branch. Do not assume its name.
+1. **Branch Management**: Work on a branch other than the default one. Do not
+    assume its name.
     - Resolve it instead of hardcoding it:
 
       ```bash
@@ -23,7 +23,7 @@ Follow these steps to create a Pull Request:
       ```
 
     - Run `git branch --show-current` and compare the two.
-    - If you are on the default branch, you MUST create and switch to a new
+    - If you are on the default branch, create and switch to a new
       descriptive branch:
 
       ```bash
@@ -33,7 +33,7 @@ Follow these steps to create a Pull Request:
 2. **Commit Changes**: Verify that all intended changes are committed.
     - Run `git status` to check for unstaged or uncommitted changes.
     - If there are uncommitted changes, stage and commit them with a descriptive
-      message before proceeding. NEVER commit directly to the default branch.
+      message before proceeding. Do not commit directly to the default branch.
 
       ```bash
       git add .
@@ -72,9 +72,8 @@ Follow these steps to create a Pull Request:
 
     If any checks fail, address the issues before proceeding to create the PR.
 
-7. **Push Branch**: Push the current branch to the remote repository.
-    **CRITICAL SAFETY RAIL:** Double-check your branch name before pushing.
-    NEVER push if the current branch is the default one.
+7. **Push Branch**: Push the current branch to the remote repository. Check
+    the branch name first, and do not push if it is the default one.
 
     ```bash
     # Verify the current branch is not the default branch
@@ -102,8 +101,7 @@ Follow these steps to create a Pull Request:
 
 ## Principles
 
-- **Safety First**: NEVER push to the default branch. This is your highest
-  priority.
+- **Safety first**: never push to the default branch.
 - **Compliance**: Never ignore the PR template. It exists for a reason.
 - **Completeness**: Fill out all relevant sections.
 - **Accuracy**: Don't check boxes for tasks you haven't done.
